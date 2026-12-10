@@ -168,9 +168,10 @@ internal static class AutoEngines
         int missStreak = 0;
         int nextBreakAt = Random.Shared.Next(7, 13);
         int actionsSinceBreak = 0;
+        bool sortApplied = false;
 
         onStatus($"Nâng cấp: +? (lần 0, {(c.NofocusInput ? "Nofocus" : "Focus")})");
-        log($"[NângCấp] Bắt đầu Auto Nâng Cấp → mục tiêu +{ucfg.TargetLevel} [{(c.NofocusInput ? "Nofocus không chiếm chuột" : "SendInput")}]");
+        log($"[NângCấp] Bắt đầu Auto Nâng Cấp → mục tiêu +{ucfg.TargetLevel} | Sắp xếp: {ucfg.FodderSortMode} [{(c.NofocusInput ? "Nofocus không chiếm chuột" : "SendInput")}]");
 
         while (!ct.IsCancellationRequested)
         {
@@ -245,6 +246,7 @@ internal static class AutoEngines
 
                     log("[NângCấp] Quay lại giao diện Nâng cấp...");
                     ClickPt(hwnd, c.PtTabUpgrade, c, 500);
+                    sortApplied = false;
                     if (!SleepCancel(500, ct, c.HumanJitter)) break;
                     continue;
                 }
@@ -253,6 +255,29 @@ internal static class AutoEngines
                     log("[NângCấp] Hết phôi! (Auto mua phôi đang tắt) -> DỪNG.");
                     break;
                 }
+            }
+
+            // Ensure fodder list sort order (Giá / OVR Thấp đến Cao) via arrow_up.bmp check
+            if (!sortApplied && !string.Equals(ucfg.FodderSortMode, "Không sắp xếp", StringComparison.OrdinalIgnoreCase))
+            {
+                bool byOvr = ucfg.FodderSortMode.Contains("OVR", StringComparison.OrdinalIgnoreCase);
+                int[] sortPt = byOvr ? c.PtFodderSortOvr : c.PtFodderSort;
+                if (sortPt.Length >= 2)
+                {
+                    int[] arrowRoi = { Math.Max(0, sortPt[0] - 40), Math.Max(0, sortPt[1] - 20), 80, 40 };
+                    var (isAsc, aScore, _) = vis.MatchNamedTemplate(frame, "arrow_up.bmp", arrowRoi, c.Scale, 0.72);
+                    if (!isAsc)
+                    {
+                        log($"[NângCấp] Sắp xếp phôi: {ucfg.FodderSortMode} (arrow_up={aScore:F2}) -> click cột sắp xếp");
+                        ClickPt(hwnd, sortPt, c, d);
+                        if (!SleepCancel(220, ct, c.HumanJitter)) break;
+                    }
+                    else
+                    {
+                        log($"[NângCấp] Đã đúng thứ tự {ucfg.FodderSortMode} (arrow_up={aScore:F2}).");
+                    }
+                }
+                sortApplied = true;
             }
 
             // Select fodder slots

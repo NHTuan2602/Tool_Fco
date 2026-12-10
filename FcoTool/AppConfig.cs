@@ -51,6 +51,7 @@ internal sealed class UpgradeConfig
     [JsonPropertyName("protect_bp_from_level")] public int ProtectBpFromLevel { get; set; } = 5;
     [JsonPropertyName("auto_buy_fodder")] public bool AutoBuyFodder { get; set; } = true;
     [JsonPropertyName("save_screenshot_on_target")] public bool SaveScreenshotOnTarget { get; set; } = true;
+    [JsonPropertyName("fodder_sort_mode")] public string FodderSortMode { get; set; } = "Giá (Thấp đến Cao)";
     [JsonPropertyName("screenshot_dir")] public string ScreenshotDir { get; set; } = Path.Combine(AppContext.BaseDirectory, "screenshots");
     [JsonPropertyName("tick_ms")] public int TickMs { get; set; } = 250;
     [JsonPropertyName("click_delay_ms")] public int ClickDelayMs { get; set; } = 180;
@@ -107,6 +108,7 @@ internal sealed class CoordsConfig
     [JsonPropertyName("pt_protect_bp_checkbox")] public int[] PtProtectBpCheckbox { get; set; } = { 510, 560 };
     [JsonPropertyName("pt_protect_bp_confirm")] public int[] PtProtectBpConfirm { get; set; } = { 640, 460 };
     [JsonPropertyName("pt_fodder_sort")] public int[] PtFodderSort { get; set; } = { 1080, 185 };
+    [JsonPropertyName("pt_fodder_sort_ovr")] public int[] PtFodderSortOvr { get; set; } = { 980, 185 };
     [JsonPropertyName("pt_fodder_slots")] public List<int[]> PtFodderSlots { get; set; } = new()
     {
         new[] { 860, 260 },

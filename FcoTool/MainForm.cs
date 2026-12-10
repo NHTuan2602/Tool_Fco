@@ -42,6 +42,7 @@ internal sealed class MainForm : Form
     private CheckBox _chkProtectBp = null!;
     private NumericUpDown _numProtectFrom = null!;
     private CheckBox _chkSaveSs = null!;
+    private ComboBox _cmbUpgradeSort = null!;
     private NumericUpDown _numUpTick = null!;
     private NumericUpDown _numUpClick = null!;
     private NumericUpDown _numUpWait = null!;
@@ -425,9 +426,11 @@ internal sealed class MainForm : Form
         _chkFastSpace = MakeChk("Nhấn Space bỏ qua hiệu ứng", 198, 37, 210);
         _chkAutoBuy = MakeChk("Tự mua phôi khi hết", 422, 37, 180);
 
-        _chkProtectBp = MakeChk("Bảo vệ BP từ mức +", 14, 66, 152);
-        _numProtectFrom = MakeNum(168, 64, 52, 2, 12, 5);
-        _chkSaveSs = MakeChk("Lưu ảnh khi đạt mục tiêu", 240, 66, 200);
+        _chkProtectBp = MakeChk("Bảo vệ BP từ mức +", 14, 66, 150);
+        _numProtectFrom = MakeNum(166, 64, 48, 2, 12, 5);
+        _chkSaveSs = MakeChk("Lưu ảnh đạt mục tiêu", 224, 66, 158);
+        cardOpt.Controls.Add(MakeLbl("Sắp xếp phôi:", 390, 66, 86));
+        _cmbUpgradeSort = MakeCombo(478, 63, 148, new[] { "Giá (Thấp đến Cao)", "OVR (Thấp đến Cao)", "Không sắp xếp" });
 
         cardOpt.Controls.Add(MakeLbl("Tick (ms):", 14, 94, 62));
         _numUpTick = MakeNum(78, 92, 68, 50, 5000, 250);
@@ -439,7 +442,7 @@ internal sealed class MainForm : Form
         cardOpt.Controls.AddRange(new Control[]
         {
             _numTargetLvl, _chkFastSpace, _chkAutoBuy,
-            _chkProtectBp, _numProtectFrom, _chkSaveSs,
+            _chkProtectBp, _numProtectFrom, _chkSaveSs, _cmbUpgradeSort,
             _numUpTick, _numUpClick, _numUpWait
         });
         p.Controls.Add(cardOpt);
@@ -530,7 +533,7 @@ internal sealed class MainForm : Form
         _numFodClick = MakeNum(438, 129, 130, 30, 3000, 200);
 
         card.Controls.Add(MakeLbl("Sắp xếp phôi:", 16, 174, 120));
-        _cmbFodSort = MakeCombo(142, 171, 150, new[] { "price_asc", "ovr_asc", "ovr_desc" });
+        _cmbFodSort = MakeCombo(142, 171, 166, new[] { "Giá (Thấp đến Cao)", "OVR (Thấp đến Cao)", "OVR (Cao đến Thấp)" });
 
         _chkFodGlxh = MakeChk("Chế độ Mua Phôi trong GLXH", 320, 173, 240);
 
@@ -778,6 +781,8 @@ internal sealed class MainForm : Form
         _chkProtectBp.Checked = _cfg.Upgrade.ProtectBp;
         _numProtectFrom.Value = Math.Clamp(_cfg.Upgrade.ProtectBpFromLevel, 2, 12);
         _chkSaveSs.Checked = _cfg.Upgrade.SaveScreenshotOnTarget;
+        int upSortIdx = _cmbUpgradeSort.Items.IndexOf(_cfg.Upgrade.FodderSortMode);
+        _cmbUpgradeSort.SelectedIndex = upSortIdx >= 0 ? upSortIdx : 0;
         _numUpTick.Value = Math.Clamp(_cfg.Upgrade.TickMs, 50, 5000);
         _numUpClick.Value = Math.Clamp(_cfg.Upgrade.ClickDelayMs, 30, 3000);
         _numUpWait.Value = Math.Clamp(_cfg.Upgrade.ResultWaitMs, 300, 10000);
@@ -795,7 +800,14 @@ internal sealed class MainForm : Form
         _numFodQty.Value = Math.Clamp(_cfg.Fodder.Quantity, 1, 500);
         _numFodTick.Value = Math.Clamp(_cfg.Fodder.TickMs, 50, 5000);
         _numFodClick.Value = Math.Clamp(_cfg.Fodder.ClickDelayMs, 30, 3000);
-        int sortIdx = _cmbFodSort.Items.IndexOf(_cfg.Fodder.SortMode);
+        string fodSort = _cfg.Fodder.SortMode switch
+        {
+            "price_asc" => "Giá (Thấp đến Cao)",
+            "ovr_asc" => "OVR (Thấp đến Cao)",
+            "ovr_desc" => "OVR (Cao đến Thấp)",
+            _ => _cfg.Fodder.SortMode
+        };
+        int sortIdx = _cmbFodSort.Items.IndexOf(fodSort);
         _cmbFodSort.SelectedIndex = sortIdx >= 0 ? sortIdx : 0;
         _chkFodGlxh.Checked = _cfg.Fodder.GlxhMode;
 
@@ -844,6 +856,7 @@ internal sealed class MainForm : Form
             _cfg.Upgrade.ProtectBp = _chkProtectBp.Checked;
             _cfg.Upgrade.ProtectBpFromLevel = (int)_numProtectFrom.Value;
             _cfg.Upgrade.SaveScreenshotOnTarget = _chkSaveSs.Checked;
+            _cfg.Upgrade.FodderSortMode = _cmbUpgradeSort.SelectedItem?.ToString() ?? "Giá (Thấp đến Cao)";
             _cfg.Upgrade.TickMs = (int)_numUpTick.Value;
             _cfg.Upgrade.ClickDelayMs = (int)_numUpClick.Value;
             _cfg.Upgrade.ResultWaitMs = (int)_numUpWait.Value;
