@@ -1,0 +1,12 @@
+# .NET / C#
+**/bin/
+**/obj/
+**/publish/
+pin2_config.json
+
+# Python
+**/__pycache__/
+*.pyc
+*.pyo
+screenshots/
+.venv/

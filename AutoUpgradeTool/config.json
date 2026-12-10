@@ -1,0 +1,219 @@
+{
+  "upgrade": {
+    "target_level": 5,
+    "fast_upgrade_space": true,
+    "protect_bp": false,
+    "protect_bp_from_level": 5,
+    "auto_buy_fodder": true,
+    "save_screenshot_on_target": true,
+    "screenshot_dir": "C:\\Program Files\\AutoMua\\AutoUpgradeTool\\screenshots",
+    "tick_ms": 250,
+    "click_delay_ms": 180,
+    "result_wait_ms": 1800,
+    "level_rules": [
+      {
+        "level": 1,
+        "ovr_min": 101,
+        "ovr_max": 105,
+        "fodder_count": 5
+      },
+      {
+        "level": 2,
+        "ovr_min": 102,
+        "ovr_max": 106,
+        "fodder_count": 5
+      },
+      {
+        "level": 3,
+        "ovr_min": 103,
+        "ovr_max": 107,
+        "fodder_count": 5
+      },
+      {
+        "level": 4,
+        "ovr_min": 104,
+        "ovr_max": 108,
+        "fodder_count": 5
+      },
+      {
+        "level": 5,
+        "ovr_min": 105,
+        "ovr_max": 109,
+        "fodder_count": 5
+      },
+      {
+        "level": 6,
+        "ovr_min": 106,
+        "ovr_max": 110,
+        "fodder_count": 5
+      },
+      {
+        "level": 7,
+        "ovr_min": 107,
+        "ovr_max": 111,
+        "fodder_count": 5
+      },
+      {
+        "level": 8,
+        "ovr_min": 108,
+        "ovr_max": 112,
+        "fodder_count": 5
+      },
+      {
+        "level": 9,
+        "ovr_min": 109,
+        "ovr_max": 113,
+        "fodder_count": 5
+      }
+    ]
+  },
+  "fodder": {
+    "ovr_min": 105,
+    "ovr_max": 108,
+    "max_price_bp": 500000000,
+    "quantity": 20,
+    "sort_mode": "price_asc",
+    "glxh_mode": false,
+    "tick_ms": 300,
+    "click_delay_ms": 200
+  },
+  "coords": {
+    "window_title_substr": "FC ONLINE",
+    "scale": "Scale_100",
+    "capture_method": "print_window",
+    "roi_card_level": [
+      240,
+      180,
+      60,
+      40
+    ],
+    "roi_player_ovr": [
+      200,
+      140,
+      70,
+      35
+    ],
+    "roi_success_rate": [
+      620,
+      480,
+      100,
+      35
+    ],
+    "roi_fodder_list": [
+      780,
+      220,
+      420,
+      420
+    ],
+    "roi_market_first_price": [
+      760,
+      290,
+      180,
+      32
+    ],
+    "roi_market_full_banner": [
+      460,
+      320,
+      360,
+      80
+    ],
+    "pt_tab_market": [
+      520,
+      55
+    ],
+    "pt_tab_upgrade": [
+      640,
+      55
+    ],
+    "pt_upgrade_btn": [
+      640,
+      620
+    ],
+    "pt_upgrade_confirm": [
+      640,
+      460
+    ],
+    "pt_protect_bp_checkbox": [
+      510,
+      560
+    ],
+    "pt_protect_bp_confirm": [
+      640,
+      460
+    ],
+    "pt_fodder_sort": [
+      1080,
+      185
+    ],
+    "pt_fodder_slots": [
+      [
+        860,
+        260
+      ],
+      [
+        860,
+        315
+      ],
+      [
+        860,
+        370
+      ],
+      [
+        860,
+        425
+      ],
+      [
+        860,
+        480
+      ]
+    ],
+    "pt_market_search_tab": [
+      320,
+      120
+    ],
+    "pt_market_ovr_min": [
+      420,
+      210
+    ],
+    "pt_market_ovr_max": [
+      500,
+      210
+    ],
+    "pt_market_max_price": [
+      460,
+      260
+    ],
+    "pt_market_search_btn": [
+      580,
+      310
+    ],
+    "pt_market_first_row": [
+      520,
+      305
+    ],
+    "pt_market_buy_btn": [
+      1020,
+      620
+    ],
+    "pt_market_buy_confirm": [
+      640,
+      460
+    ],
+    "color_upgrade_ready": {
+      "rgb": [
+        40,
+        180,
+        99
+      ],
+      "tol": 45
+    },
+    "color_protect_checked": {
+      "rgb": [
+        40,
+        180,
+        99
+      ],
+      "tol": 45
+    }
+  }
+}
