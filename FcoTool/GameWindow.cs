@@ -369,13 +369,13 @@ internal static class GameWindow
             // Move caret to end (VK_DOWN), select to start (Shift+Home), Backspace, then WM_CHAR per char
             PostMsgChecked(hwnd, NativeMethods.WM_KEYDOWN, (IntPtr)NativeMethods.VK_DOWN, (IntPtr)0x00500001);
             Thread.Sleep(JitterMs(45, jitter, 0.25));
-            PostMsgChecked(hwnd, NativeMethods.WM_KEYUP, (IntPtr)NativeMethods.VK_DOWN, (IntPtr)0xC0500001);
+            PostMsgChecked(hwnd, NativeMethods.WM_KEYUP, (IntPtr)NativeMethods.VK_DOWN, unchecked((IntPtr)0xC0500001u));
 
             PostMsgChecked(hwnd, NativeMethods.WM_KEYDOWN, (IntPtr)NativeMethods.VK_SHIFT, (IntPtr)0x00360001);
             PostMsgChecked(hwnd, NativeMethods.WM_KEYDOWN, (IntPtr)NativeMethods.VK_HOME, (IntPtr)0x01470001);
             Thread.Sleep(JitterMs(45, jitter, 0.25));
-            PostMsgChecked(hwnd, NativeMethods.WM_KEYUP, (IntPtr)NativeMethods.VK_HOME, (IntPtr)0xC1470001);
-            PostMsgChecked(hwnd, NativeMethods.WM_KEYUP, (IntPtr)NativeMethods.VK_SHIFT, (IntPtr)0xC0360001);
+            PostMsgChecked(hwnd, NativeMethods.WM_KEYUP, (IntPtr)NativeMethods.VK_HOME, unchecked((IntPtr)0xC1470001u));
+            PostMsgChecked(hwnd, NativeMethods.WM_KEYUP, (IntPtr)NativeMethods.VK_SHIFT, unchecked((IntPtr)0xC0360001u));
             Thread.Sleep(JitterMs(35, jitter, 0.25));
 
             PressVk(hwnd, NativeMethods.VK_BACK, nofocus: true, jitter: jitter, delayMs: 30);

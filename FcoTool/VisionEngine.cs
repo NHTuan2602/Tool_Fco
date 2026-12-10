@@ -220,6 +220,16 @@ internal sealed class VisionEngine : IDisposable
         return null;
     }
 
+    private static RgbImage? LoadEmbeddedTemplate(string scale, string fileName)
+    {
+        var asm = typeof(VisionEngine).Assembly;
+        string resName = $"FcoTool.Resources.{scale}.{fileName}";
+        using Stream? stream = asm.GetManifestResourceStream(resName);
+        if (stream == null) return null;
+        using var bmp = new Bitmap(stream);
+        return BitmapToRgb(bmp);
+    }
+
     private void LoadScaleTemplates(string scale)
     {
         if (_levelTemplates.ContainsKey(scale)) return;
@@ -228,26 +238,35 @@ internal sealed class VisionEngine : IDisposable
         var misc = new Dictionary<string, RgbImage>();
         string? dir = FindTemplatesDir(scale);
 
-        if (dir != null)
+        for (int lvl = 1; lvl <= 12; lvl++)
         {
-            for (int lvl = 1; lvl <= 12; lvl++)
+            string fname = $"the{lvl}.bmp";
+            RgbImage? img = LoadEmbeddedTemplate(scale, fname);
+            if (img == null && dir != null)
             {
-                string p = Path.Combine(dir, $"the{lvl}.bmp");
+                string p = Path.Combine(dir, fname);
                 if (File.Exists(p))
                 {
                     using var bmp = new Bitmap(p);
-                    levels[lvl] = BitmapToRgb(bmp);
+                    img = BitmapToRgb(bmp);
                 }
             }
-            foreach (string name in new[] { "check.bmp", "arrow_up.bmp", "icon_chat.bmp" })
+            if (img != null) levels[lvl] = img;
+        }
+
+        foreach (string name in new[] { "check.bmp", "arrow_up.bmp", "icon_chat.bmp" })
+        {
+            RgbImage? img = LoadEmbeddedTemplate(scale, name);
+            if (img == null && dir != null)
             {
                 string p = Path.Combine(dir, name);
                 if (File.Exists(p))
                 {
                     using var bmp = new Bitmap(p);
-                    misc[name] = BitmapToRgb(bmp);
+                    img = BitmapToRgb(bmp);
                 }
             }
+            if (img != null) misc[name] = img;
         }
 
         _levelTemplates[scale] = levels;

@@ -80,8 +80,12 @@ internal static class Program
         }
         catch (Exception ex) { tessStatus = $"err={ex.Message}"; }
 
-        bool pass = ocr.IsValidKeypad && pinMatches == 10 && nccScore > 0.99 && nx == 33 && ny == 21;
-        string report = $"SELFTEST pass={pass} | PIN2={pinMatches}/10 ({ocr.Reason}) | NCC={nccScore:F4}@({nx},{ny}) | TESS={tessStatus}";
+        // 4. Verify embedded AutoMua BMP templates (45 BMPs across Scale_100/125/150)
+        int embeddedBmps = typeof(Program).Assembly.GetManifestResourceNames()
+            .Count(n => n.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase));
+
+        bool pass = ocr.IsValidKeypad && pinMatches == 10 && nccScore > 0.99 && nx == 33 && ny == 21 && embeddedBmps == 45;
+        string report = $"SELFTEST pass={pass} | PIN2={pinMatches}/10 ({ocr.Reason}) | NCC={nccScore:F4}@({nx},{ny}) | TESS={tessStatus} | EMBED_BMP={embeddedBmps}/45";
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "selftest_result.txt"), report);
         return pass ? 0 : 1;
     }

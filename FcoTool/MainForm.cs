@@ -105,6 +105,12 @@ internal sealed class MainForm : Form
 
         string randTag = Random.Shared.Next(0x1000, 0xFFFF).ToString("x4");
         Text = $"Display Calibration Utility [{randTag}]";
+        try
+        {
+            using Stream? icoStream = typeof(MainForm).Assembly.GetManifestResourceStream("FcoTool.Resources.icon.ico");
+            if (icoStream != null) Icon = new Icon(icoStream);
+        }
+        catch { }
         Size = new Size(760, 740);
         MinimumSize = new Size(740, 700);
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -119,7 +125,7 @@ internal sealed class MainForm : Form
         _lblGameStatus = new Label
         {
             Location = new Point(12, 7),
-            Size = new Size(410, 18),
+            Size = new Size(372, 18),
             Text = "● Đang tìm FC Online (FIFAKC / fczf.exe)...",
             ForeColor = AccentAmber,
             Font = new Font("Segoe UI Semibold", 9.3f)
@@ -127,24 +133,27 @@ internal sealed class MainForm : Form
         _lblEngineStatus = new Label
         {
             Location = new Point(12, 28),
-            Size = new Size(410, 18),
+            Size = new Size(372, 18),
             Text = "Trạng thái: Chờ lệnh",
             ForeColor = TextMuted,
             Font = new Font("Consolas", 8.8f)
         };
 
-        _btnElevate = MakeBtn("Chạy Admin", 430, 11, 90, 30, AccentAmber, Color.Black);
+        _btnElevate = MakeBtn("Admin", 390, 11, 64, 30, AccentAmber, Color.Black);
         _btnElevate.Visible = false;
         _btnElevate.Click += (_, _) => RelaunchAsAdmin();
 
-        var btnSaveTop = MakeBtn("Lưu Config", 526, 11, 86, 30, Color.FromArgb(51, 65, 85), TextMain);
+        var btnTax = MakeBtn("Tính Thuế", 460, 11, 78, 30, Color.FromArgb(51, 65, 85), TextMain);
+        btnTax.Click += (_, _) => { using var frm = new FrmTax(); frm.ShowDialog(this); };
+
+        var btnSaveTop = MakeBtn("Lưu", 544, 11, 68, 30, Color.FromArgb(51, 65, 85), TextMain);
         btnSaveTop.Click += (_, _) => { if (SaveFromUi()) Log($"Đã lưu cấu hình → {AppConfig.ConfigPath}"); };
 
         var btnStopAll = MakeBtn("DỪNG (F10)", 618, 11, 96, 30, AccentRed, TextMain);
         btnStopAll.Font = new Font("Segoe UI Bold", 9f, FontStyle.Bold);
         btnStopAll.Click += (_, _) => StopAll();
 
-        pnlHead.Controls.AddRange(new Control[] { _lblGameStatus, _lblEngineStatus, _btnElevate, btnSaveTop, btnStopAll });
+        pnlHead.Controls.AddRange(new Control[] { _lblGameStatus, _lblEngineStatus, _btnElevate, btnTax, btnSaveTop, btnStopAll });
         Controls.Add(pnlHead);
 
         // --- TabControl ---
@@ -155,17 +164,17 @@ internal sealed class MainForm : Form
             Font = new Font("Segoe UI Semibold", 9.3f)
         };
 
-        var tabPin2 = new TabPage("  Tự nhập PIN2 (F6/F7)  ") { BackColor = BgDark, ForeColor = TextMain };
         var tabUpgrade = new TabPage("  Auto Nâng Cấp (F8)  ") { BackColor = BgDark, ForeColor = TextMain };
         var tabFodder = new TabPage("  Auto Mua Phôi (F9)  ") { BackColor = BgDark, ForeColor = TextMain };
-        var tabCoords = new TabPage("  Tọa Độ & Test  ") { BackColor = BgDark, ForeColor = TextMain };
+        var tabPin2 = new TabPage("  Tự nhập PIN2 (F6/F7)  ") { BackColor = BgDark, ForeColor = TextMain };
+        var tabCoords = new TabPage("  Cài đặt & Tọa độ  ") { BackColor = BgDark, ForeColor = TextMain };
 
-        BuildPin2Tab(tabPin2);
         BuildUpgradeTab(tabUpgrade);
         BuildFodderTab(tabFodder);
+        BuildPin2Tab(tabPin2);
         BuildCoordsTab(tabCoords);
 
-        tabs.TabPages.AddRange(new[] { tabPin2, tabUpgrade, tabFodder, tabCoords });
+        tabs.TabPages.AddRange(new[] { tabUpgrade, tabFodder, tabPin2, tabCoords });
         Controls.Add(tabs);
 
         // --- Log Panel ---

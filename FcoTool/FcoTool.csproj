@@ -7,12 +7,21 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Resources\icon.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>DisplayHelper</AssemblyName>
     <RootNamespace>FcoTool</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>false</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\icon.ico" LogicalName="FcoTool.Resources.icon.ico" />
+    <EmbeddedResource Include="Resources\save.png" LogicalName="FcoTool.Resources.save.png" />
+    <EmbeddedResource Include="Resources\reset.png" LogicalName="FcoTool.Resources.reset.png" />
+    <EmbeddedResource Include="Resources\Scale_100\*.bmp" LogicalName="FcoTool.Resources.Scale_100.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources\Scale_125\*.bmp" LogicalName="FcoTool.Resources.Scale_125.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources\Scale_150\*.bmp" LogicalName="FcoTool.Resources.Scale_150.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
