@@ -254,6 +254,47 @@ internal static class GameWindow
         return false;
     }
 
+    public static bool ScrollClient(
+        IntPtr hwnd,
+        int clientX,
+        int clientY,
+        int wheelDelta,
+        bool nofocus = true,
+        bool jitter = true)
+    {
+        int x = clientX + (jitter ? Random.Shared.Next(-8, 9) : 0);
+        int y = clientY + (jitter ? Random.Shared.Next(-8, 9) : 0);
+        var pt = new NativeMethods.POINT { X = x, Y = y };
+        if (!NativeMethods.ClientToScreen(hwnd, ref pt)) return false;
+
+        if (nofocus)
+        {
+            IntPtr moveLp = (IntPtr)(((y & 0xFFFF) << 16) | (x & 0xFFFF));
+            PostMsgChecked(hwnd, NativeMethods.WM_MOUSEMOVE, IntPtr.Zero, moveLp);
+            // WM_MOUSEWHEEL lParam uses SCREEN coordinates; high word of wParam is signed wheel delta
+            IntPtr wheelLp = (IntPtr)(((pt.Y & 0xFFFF) << 16) | (pt.X & 0xFFFF));
+            int notches = Math.Max(1, Math.Abs(wheelDelta) / 120);
+            int stepDelta = wheelDelta < 0 ? -120 : 120;
+            IntPtr stepWp = (IntPtr)((stepDelta & 0xFFFF) << 16);
+            for (int i = 0; i < notches; i++)
+            {
+                if (!PostMsgChecked(hwnd, NativeMethods.WM_MOUSEWHEEL, stepWp, wheelLp))
+                    return false;
+                Thread.Sleep(JitterMs(35, jitter, 0.25));
+            }
+            return true;
+        }
+
+        NativeMethods.SetCursorPos(pt.X, pt.Y);
+        Thread.Sleep(25);
+        var inp = new NativeMethods.INPUT[1];
+        inp[0].type = NativeMethods.INPUT_MOUSE;
+        inp[0].U.mi.mouseData = unchecked((uint)wheelDelta);
+        inp[0].U.mi.dwFlags = NativeMethods.MOUSEEVENTF_WHEEL;
+        NativeMethods.SendInput(1, inp, Marshal.SizeOf<NativeMethods.INPUT>());
+        return true;
+    }
+
     private static bool PostMsgChecked(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
         bool ok = NativeMethods.PostMessageW(hwnd, msg, wParam, lParam);

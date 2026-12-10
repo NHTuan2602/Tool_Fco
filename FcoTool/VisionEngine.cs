@@ -419,6 +419,69 @@ internal sealed class VisionEngine : IDisposable
         return (bestLvl, bestScore);
     }
 
+    public List<Point> FindUncheckedFodderRows(Bitmap frame, string? scale = null, double threshold = 0.85)
+    {
+        var results = new List<Point>();
+        string sc = scale ?? Scale;
+        LoadScaleTemplates(sc);
+        if (!_miscTemplates.TryGetValue(sc, out var map) || !map.TryGetValue("check.bmp", out var tmpl))
+            return results;
+
+        double sx = frame.Width / 1280.0;
+        double sy = frame.Height / 720.0;
+        int colX = Math.Clamp((int)Math.Round(1062 * sx), 0, Math.Max(0, frame.Width - tmpl.Width - 2));
+        int colW = Math.Clamp((int)Math.Round(48 * sx), tmpl.Width + 2, frame.Width - colX);
+        int startY = Math.Clamp((int)Math.Round(245 * sy), 0, Math.Max(0, frame.Height - tmpl.Height - 2));
+        int endY = Math.Clamp((int)Math.Round(612 * sy), startY + tmpl.Height + 2, frame.Height);
+        int bandStep = Math.Max(14, (int)Math.Round(36 * sy));
+        int bandH = Math.Max(tmpl.Height + 6, (int)Math.Round(42 * sy));
+
+        for (int y = startY; y + tmpl.Height <= endY; y += bandStep)
+        {
+            int h = Math.Min(bandH, endY - y);
+            if (h < tmpl.Height) break;
+            using Bitmap band = Crop(frame, new[] { colX, y, colW, h });
+            var (score, bx, by) = MatchTemplateNcc(BitmapToRgb(band), tmpl);
+            if (score >= threshold)
+            {
+                int cx = colX + bx + tmpl.Width / 2;
+                int cy = y + by + tmpl.Height / 2;
+                if (results.Count == 0 || Math.Abs(cy - results[^1].Y) >= (int)Math.Round(22 * sy))
+                    results.Add(new Point(cx, cy));
+            }
+        }
+        return results;
+    }
+
+    public int? OcrRowOvr(Bitmap frame, int rowCenterY)
+    {
+        double sx = frame.Width / 1280.0;
+        double sy = frame.Height / 720.0;
+        int rx = (int)Math.Round(855 * sx);
+        int rw = (int)Math.Round(56 * sx);
+        int rh = (int)Math.Round(28 * sy);
+        int ry = Math.Max(0, rowCenterY - rh / 2);
+
+        var (val, _) = OcrInt(frame, new[] { rx, ry, rw, rh });
+        if (val.HasValue && val.Value >= 50 && val.Value <= 160)
+            return (int)val.Value;
+        return null;
+    }
+
+    public static ulong ComputeRoiSignature(Bitmap frame, int[] roi)
+    {
+        using Bitmap patch = Crop(frame, roi);
+        byte[] gray = DigitOcr.BitmapToGray(patch);
+        ulong hash = 14695981039346656037UL;
+        int step = Math.Max(1, gray.Length / 1024);
+        for (int i = 0; i < gray.Length; i += step)
+        {
+            hash ^= (byte)(gray[i] >> 3);
+            hash *= 1099511628211UL;
+        }
+        return hash;
+    }
+
     public (bool matched, double score, Point center) MatchNamedTemplate(
         Bitmap frame, string templateName, int[]? roi = null, string? scale = null, double threshold = 0.80)
     {

@@ -11,6 +11,7 @@ internal static class NativeMethods
     public const uint WM_MOUSEMOVE = 0x0200;
     public const uint WM_LBUTTONDOWN = 0x0201;
     public const uint WM_LBUTTONUP = 0x0202;
+    public const uint WM_MOUSEWHEEL = 0x020A;
     public const uint WM_HOTKEY = 0x0312;
 
     public const int ERROR_ACCESS_DENIED = 5;
@@ -30,6 +31,7 @@ internal static class NativeMethods
     public const uint MOUSEEVENTF_MOVE = 0x0001;
     public const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
     public const uint MOUSEEVENTF_LEFTUP = 0x0004;
+    public const uint MOUSEEVENTF_WHEEL = 0x0800;
     public const uint MOUSEEVENTF_VIRTUALDESK = 0x4000;
     public const uint MOUSEEVENTF_ABSOLUTE = 0x8000;
 

@@ -280,18 +280,97 @@ internal static class AutoEngines
                 sortApplied = true;
             }
 
-            // Select fodder slots
-            int count = Math.Clamp(rule.FodderCount, 1, Math.Max(1, c.PtFodderSlots.Count));
-            for (int i = 0; i < count && i < c.PtFodderSlots.Count; i++)
+            // Select fodder slots filtered strictly by rule.OvrMin..rule.OvrMax (scrolls down if needed)
+            int targetCount = Math.Clamp(rule.FodderCount, 1, 5);
+            int picked = 0;
+            ulong prevSig = 0;
+            int stuckScrolls = 0;
+
+            for (int page = 0; page < 20 && picked < targetCount && !ct.IsCancellationRequested; page++)
             {
-                if (ct.IsCancellationRequested) break;
-                if (!ClickPt(hwnd, c.PtFodderSlots[i], c, d))
+                using Bitmap? scanFrame = page == 0 ? (Bitmap)frame.Clone() : GameWindow.CaptureFullClient(game.Value, c.CaptureMethod);
+                if (scanFrame == null) break;
+
+                ulong sig = VisionEngine.ComputeRoiSignature(scanFrame, c.RoiFodderList);
+                if (page > 0 && sig == prevSig)
                 {
-                    log("[NângCấp] Click bị chặn (UIPI) — bấm nút Chạy Admin nếu game chạy Admin.");
-                    return;
+                    stuckScrolls++;
+                    if (stuckScrolls >= 2)
+                    {
+                        log("[NângCấp] Đã cuộn tới cuối danh sách phôi.");
+                        break;
+                    }
+                }
+                else
+                {
+                    stuckScrolls = 0;
+                }
+                prevSig = sig;
+
+                List<Point> rows = vis.FindUncheckedFodderRows(scanFrame, c.Scale, 0.85);
+                var seenOvrs = new List<string>(rows.Count);
+                bool pickedAnyOnPage = false;
+
+                foreach (Point pt in rows)
+                {
+                    if (ct.IsCancellationRequested || picked >= targetCount) break;
+                    int? ovr = vis.OcrRowOvr(scanFrame, pt.Y);
+                    seenOvrs.Add(ovr?.ToString() ?? "?");
+
+                    if (ovr.HasValue && ovr.Value >= rule.OvrMin && ovr.Value <= rule.OvrMax)
+                    {
+                        if (!ClickPt(hwnd, new[] { pt.X, pt.Y }, c, d))
+                        {
+                            log("[NângCấp] Click bị chặn (UIPI) — bấm nút Chạy Admin nếu game chạy Admin.");
+                            return;
+                        }
+                        picked++;
+                        pickedAnyOnPage = true;
+                        log($"[NângCấp] Chọn phôi #{picked}/{targetCount}: OVR {ovr.Value} @({pt.X},{pt.Y})");
+                    }
+                }
+
+                if (!pickedAnyOnPage && rows.Count > 0)
+                    log($"[NângCấp] Trang {page + 1}: OVR=[{string.Join(",", seenOvrs)}] không khớp {rule.OvrMin}-{rule.OvrMax} -> cuộn xuống...");
+
+                if (picked < targetCount)
+                {
+                    double sx = scanFrame.Width / 1280.0;
+                    double sy = scanFrame.Height / 720.0;
+                    GameWindow.ScrollClient(hwnd, (int)Math.Round(880 * sx), (int)Math.Round(400 * sy), -360, c.NofocusInput, c.HumanJitter);
+                    if (!SleepCancel(280, ct, c.HumanJitter)) break;
                 }
             }
             if (ct.IsCancellationRequested) break;
+
+            if (picked < targetCount)
+            {
+                if (ucfg.AutoBuyFodder)
+                {
+                    log($"[NângCấp] Không đủ phôi OVR {rule.OvrMin}-{rule.OvrMax} ({picked}/{targetCount}) -> chuyển sang Mua Phôi...");
+                    ClickPt(hwnd, c.PtTabMarket, c, 500);
+                    if (!SleepCancel(500, ct, c.HumanJitter)) break;
+
+                    int bought = RunFodderBuyerSync(cfg, vis, ct, log, onStatus,
+                        rule.OvrMin, rule.OvrMax, cfg.Fodder.Quantity);
+                    if (ct.IsCancellationRequested || bought <= 0)
+                    {
+                        log("[NângCấp] Mua phôi không có kết quả hoặc bị dừng -> DỪNG nâng cấp.");
+                        break;
+                    }
+
+                    log("[NângCấp] Quay lại giao diện Nâng cấp...");
+                    ClickPt(hwnd, c.PtTabUpgrade, c, 500);
+                    sortApplied = false;
+                    if (!SleepCancel(500, ct, c.HumanJitter)) break;
+                    continue;
+                }
+                else
+                {
+                    log($"[NângCấp] Không đủ phôi OVR {rule.OvrMin}-{rule.OvrMax} ({picked}/{targetCount}) -> DỪNG an toàn!");
+                    break;
+                }
+            }
 
             // Optional BP protection fail-safe
             if (ucfg.ProtectBp && curLvl >= ucfg.ProtectBpFromLevel)
