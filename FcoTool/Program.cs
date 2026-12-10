@@ -84,8 +84,26 @@ internal static class Program
         int embeddedBmps = typeof(Program).Assembly.GetManifestResourceNames()
             .Count(n => n.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase));
 
-        bool pass = ocr.IsValidKeypad && pinMatches == 10 && nccScore > 0.99 && nx == 33 && ny == 21 && embeddedBmps == 45;
-        string report = $"SELFTEST pass={pass} | PIN2={pinMatches}/10 ({ocr.Reason}) | NCC={nccScore:F4}@({nx},{ny}) | TESS={tessStatus} | EMBED_BMP={embeddedBmps}/45";
+        // 5. Live FC Online screenshot verification if test_capture.png is present
+        string liveCheck = "skip";
+        bool liveOk = true;
+        string livePath = Path.Combine(AppContext.BaseDirectory, "test_capture.png");
+        if (File.Exists(livePath))
+        {
+            using var visLive = new VisionEngine();
+            using var cap = new Bitmap(livePath);
+            bool ready643 = VisionEngine.IsUpgradeScreenPixelReady(cap);
+            bool blue1064 = VisionEngine.IsBlue(VisionEngine.GetPixelBase(cap, 1064, 148));
+            var (lvl, lsc) = visLive.DetectCardLevelAutoMua(cap, 0.90);
+            List<FodderRowInfo> rows = visLive.ScanFodderRows(cap, 0.90);
+            var rowStrs = rows.Select(r => !r.HasCheck ? $"r{r.RowIndex + 1}:-" : (r.IsLocked ? $"r{r.RowIndex + 1}:LOCK" : $"r{r.RowIndex + 1}:{r.Ovr?.ToString() ?? "?"}"));
+            int validOvrRows = rows.Count(r => r.HasCheck && !r.IsLocked && r.Ovr.HasValue);
+            liveOk = ready643 && blue1064 && lvl == 1 && lsc >= 0.95 && validOvrRows >= 8;
+            liveCheck = $"ok={liveOk} lvl=+{lvl}({lsc:F3}) ready={ready643} blue={blue1064} rows=[{string.Join(",", rowStrs)}]";
+        }
+
+        bool pass = ocr.IsValidKeypad && pinMatches == 10 && nccScore > 0.99 && nx == 33 && ny == 21 && embeddedBmps == 45 && liveOk;
+        string report = $"SELFTEST pass={pass} | PIN2={pinMatches}/10 ({ocr.Reason}) | NCC={nccScore:F4}@({nx},{ny}) | TESS={tessStatus} | EMBED_BMP={embeddedBmps}/45 | LIVE={liveCheck}";
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "selftest_result.txt"), report);
         return pass ? 0 : 1;
     }

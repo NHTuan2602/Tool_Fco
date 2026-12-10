@@ -73,6 +73,7 @@ internal sealed class FodderConfig
     [JsonPropertyName("ovr_max")] public int OvrMax { get; set; } = 108;
     [JsonPropertyName("max_price_bp")] public long MaxPriceBp { get; set; } = 500_000_000;
     [JsonPropertyName("quantity")] public int Quantity { get; set; } = 20;
+    [JsonPropertyName("batch_qty")] public int BatchQty { get; set; } = 5;
     [JsonPropertyName("sort_mode")] public string SortMode { get; set; } = "price_asc";
     [JsonPropertyName("glxh_mode")] public bool GlxhMode { get; set; } = false;
     [JsonPropertyName("tick_ms")] public int TickMs { get; set; } = 300;
@@ -87,7 +88,7 @@ internal sealed class ColorCheck
 
 internal sealed class CoordsConfig
 {
-    [JsonPropertyName("config_version")] public int ConfigVersion { get; set; } = 3;
+    [JsonPropertyName("config_version")] public int ConfigVersion { get; set; } = 4;
     [JsonPropertyName("window_title_substr")] public string WindowTitleSubstr { get; set; } = "FC ONLINE";
     [JsonPropertyName("automua_root")] public string AutoMuaRoot { get; set; } = @"C:\Program Files\AutoMua";
     [JsonPropertyName("scale")] public string Scale { get; set; } = "Scale_100";
@@ -95,22 +96,23 @@ internal sealed class CoordsConfig
     [JsonPropertyName("nofocus_input")] public bool NofocusInput { get; set; } = true;
     [JsonPropertyName("human_jitter")] public bool HumanJitter { get; set; } = true;
 
-    // Calibrated directly from live 1280x720 FC Online Upgrade screen (the1.bmp=0.9998@(207,231), check.bmp=0.9993@(1085,270+40k))
-    [JsonPropertyName("roi_card_level")] public int[] RoiCardLevel { get; set; } = { 195, 220, 42, 38 };
-    [JsonPropertyName("roi_player_ovr")] public int[] RoiPlayerOvr { get; set; } = { 515, 180, 50, 26 };
+    // Exact AutoMua.exe 1280x720 base coordinates (auto-scaled via ScalePt/ScaleRect to any client resolution)
+    [JsonPropertyName("roi_card_level")] public int[] RoiCardLevel { get; set; } = { 180, 160, 150, 150 };
+    [JsonPropertyName("roi_player_ovr")] public int[] RoiPlayerOvr { get; set; } = { 867, 210, 32, 39 };
     [JsonPropertyName("roi_success_rate")] public int[] RoiSuccessRate { get; set; } = { 295, 485, 270, 32 };
-    [JsonPropertyName("roi_fodder_list")] public int[] RoiFodderList { get; set; } = { 620, 250, 490, 360 };
-    [JsonPropertyName("roi_market_first_price")] public int[] RoiMarketFirstPrice { get; set; } = { 980, 255, 100, 30 };
+    [JsonPropertyName("roi_fodder_list")] public int[] RoiFodderList { get; set; } = { 620, 210, 504, 400 };
+    [JsonPropertyName("roi_market_first_price")] public int[] RoiMarketFirstPrice { get; set; } = { 930, 285, 47, 23 };
     [JsonPropertyName("roi_market_full_banner")] public int[] RoiMarketFullBanner { get; set; } = { 460, 320, 360, 80 };
 
-    [JsonPropertyName("pt_tab_market")] public int[] PtTabMarket { get; set; } = { 800, 110 };
+    [JsonPropertyName("pt_tab_market")] public int[] PtTabMarket { get; set; } = { 910, 110 };
     [JsonPropertyName("pt_tab_upgrade")] public int[] PtTabUpgrade { get; set; } = { 680, 110 };
-    [JsonPropertyName("pt_upgrade_btn")] public int[] PtUpgradeBtn { get; set; } = { 1020, 635 };
-    [JsonPropertyName("pt_upgrade_confirm")] public int[] PtUpgradeConfirm { get; set; } = { 640, 460 };
-    [JsonPropertyName("pt_protect_bp_checkbox")] public int[] PtProtectBpCheckbox { get; set; } = { 686, 635 };
-    [JsonPropertyName("pt_protect_bp_confirm")] public int[] PtProtectBpConfirm { get; set; } = { 640, 460 };
-    [JsonPropertyName("pt_fodder_sort")] public int[] PtFodderSort { get; set; } = { 1055, 200 };
-    [JsonPropertyName("pt_fodder_sort_ovr")] public int[] PtFodderSortOvr { get; set; } = { 882, 200 };
+    [JsonPropertyName("pt_upgrade_btn")] public int[] PtUpgradeBtn { get; set; } = { 1010, 640 };
+    [JsonPropertyName("pt_upgrade_confirm")] public int[] PtUpgradeConfirm { get; set; } = { 1020, 545 };
+    [JsonPropertyName("pt_protect_bp_checkbox")] public int[] PtProtectBpCheckbox { get; set; } = { 688, 636 };
+    [JsonPropertyName("pt_protect_bp_confirm")] public int[] PtProtectBpConfirm { get; set; } = { 700, 570 };
+    [JsonPropertyName("pt_fodder_sort")] public int[] PtFodderSort { get; set; } = { 1056, 200 };
+    [JsonPropertyName("pt_fodder_sort_ovr")] public int[] PtFodderSortOvr { get; set; } = { 884, 200 };
+    [JsonPropertyName("pt_fodder_sort_lock")] public int[] PtFodderSortLock { get; set; } = { 961, 200 };
     [JsonPropertyName("pt_fodder_slots")] public List<int[]> PtFodderSlots { get; set; } = new()
     {
         new[] { 1085, 270 },
@@ -167,16 +169,16 @@ internal sealed class AppConfig
                     cfg.Coords ??= new();
                     bool isOldPlaceholder = cfg.Coords.RoiCardLevel is { Length: >= 2 }
                         && cfg.Coords.RoiCardLevel[0] == 240 && cfg.Coords.RoiCardLevel[1] == 180;
-                    if (cfg.Coords.ConfigVersion < 3 || isOldPlaceholder)
+                    if (cfg.Coords.ConfigVersion < 4 || isOldPlaceholder)
                     {
-                        // Auto-migrate old uncalibrated placeholder coords to live-verified 1280x720 coords
+                        // Auto-migrate older configs to exact AutoMua.exe 1280x720 base coordinates
                         string winTitle = cfg.Coords.WindowTitleSubstr;
                         string autoMuaRoot = cfg.Coords.AutoMuaRoot;
                         string scale = cfg.Coords.Scale;
                         string cap = cfg.Coords.CaptureMethod;
                         cfg.Coords = new CoordsConfig
                         {
-                            ConfigVersion = 3,
+                            ConfigVersion = 4,
                             WindowTitleSubstr = winTitle,
                             AutoMuaRoot = autoMuaRoot,
                             Scale = scale,
@@ -184,6 +186,8 @@ internal sealed class AppConfig
                             NofocusInput = true,
                             HumanJitter = true
                         };
+                        if (cfg.Fodder.BatchQty < 1 || cfg.Fodder.BatchQty > 10)
+                            cfg.Fodder.BatchQty = 5;
                         cfg.Save();
                     }
                     return cfg;

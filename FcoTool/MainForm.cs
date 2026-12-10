@@ -54,7 +54,7 @@ internal sealed class MainForm : Form
     private NumericUpDown _numFodOvrMax = null!;
     private NumericUpDown _numFodMaxPrice = null!;
     private NumericUpDown _numFodQty = null!;
-    private ComboBox _cmbFodSort = null!;
+    private NumericUpDown _numFodBatchQty = null!;
     private CheckBox _chkFodGlxh = null!;
     private NumericUpDown _numFodTick = null!;
     private NumericUpDown _numFodClick = null!;
@@ -430,7 +430,7 @@ internal sealed class MainForm : Form
         _numProtectFrom = MakeNum(166, 64, 48, 2, 12, 5);
         _chkSaveSs = MakeChk("Lưu ảnh đạt mục tiêu", 224, 66, 158);
         cardOpt.Controls.Add(MakeLbl("Sắp xếp phôi:", 390, 66, 86));
-        _cmbUpgradeSort = MakeCombo(478, 63, 148, new[] { "Giá (Thấp đến Cao)", "OVR (Thấp đến Cao)", "Không sắp xếp" });
+        _cmbUpgradeSort = MakeCombo(478, 63, 152, new[] { "OVR (Thấp đến Cao)", "Giá (Thấp đến Cao)", "Khóa (Thấp đến Cao)", "Không sắp xếp" });
 
         cardOpt.Controls.Add(MakeLbl("Tick (ms):", 14, 94, 62));
         _numUpTick = MakeNum(78, 92, 68, 50, 5000, 250);
@@ -496,7 +496,7 @@ internal sealed class MainForm : Form
     // ==================== PAGE 1: AUTO MUA PHÔI ====================
     private void BuildFodderPage(Panel p, int w)
     {
-        p.Controls.Add(MakePageHeader("Auto Mua Phôi Thị Trường", "Lọc OVR, kiểm tra giá trần qua Tesseract55, tự dừng khi kho đầy", w - 216));
+        p.Controls.Add(MakePageHeader("Auto Mua Phôi (Mua Hàng Loạt)", "Chuẩn AutoMua.exe (Thường & GLXH) · đặt OVR Min/Max, Giá trần, Số lượng mỗi lô", w - 216));
 
         _btnToggleFodder = new RoundedButton
         {
@@ -511,36 +511,36 @@ internal sealed class MainForm : Form
         p.Controls.Add(_btnToggleFodder);
 
         var card = new RoundedCard { Location = new Point(0, 56), Size = new Size(w, 236) };
-        card.Controls.Add(MakeSectionTitle("THÔNG SỐ LỌC & ĐẶT MUA", 14, 12));
+        card.Controls.Add(MakeSectionTitle("THÔNG SỐ MUA HÀNG LOẠT", 14, 12));
 
         card.Controls.Add(MakeLbl("OVR tối thiểu:", 16, 48, 120));
-        _numFodOvrMin = MakeNum(142, 45, 130, 50, 140, 105);
+        _numFodOvrMin = MakeNum(142, 45, 130, 41, 200, 105);
 
         card.Controls.Add(MakeLbl("OVR tối đa:", 320, 48, 110));
-        _numFodOvrMax = MakeNum(438, 45, 130, 50, 140, 108);
+        _numFodOvrMax = MakeNum(438, 45, 130, 41, 200, 108);
 
         card.Controls.Add(MakeLbl("Giá trần (BP):", 16, 90, 120));
         _numFodMaxPrice = MakeNum(142, 87, 156, 0, 999_999_999_999m, 500_000_000);
         _numFodMaxPrice.ThousandsSeparator = true;
 
-        card.Controls.Add(MakeLbl("Số lượng mua:", 320, 90, 110));
+        card.Controls.Add(MakeLbl("Tổng cần mua:", 320, 90, 110));
         _numFodQty = MakeNum(438, 87, 130, 1, 500, 20);
 
-        card.Controls.Add(MakeLbl("Tick quét (ms):", 16, 132, 120));
-        _numFodTick = MakeNum(142, 129, 130, 50, 5000, 300);
+        card.Controls.Add(MakeLbl("Số lượng / lô (1-10):", 16, 132, 122));
+        _numFodBatchQty = MakeNum(142, 129, 130, 1, 10, 5);
 
-        card.Controls.Add(MakeLbl("Delay click (ms):", 320, 132, 110));
-        _numFodClick = MakeNum(438, 129, 130, 30, 3000, 200);
+        card.Controls.Add(MakeLbl("Tick quét (ms):", 320, 132, 110));
+        _numFodTick = MakeNum(438, 129, 130, 50, 5000, 300);
 
-        card.Controls.Add(MakeLbl("Sắp xếp phôi:", 16, 174, 120));
-        _cmbFodSort = MakeCombo(142, 171, 166, new[] { "Giá (Thấp đến Cao)", "OVR (Thấp đến Cao)", "OVR (Cao đến Thấp)" });
+        _chkFodGlxh = MakeChk("Chế độ Mua Phôi trong GLXH", 16, 173, 256);
 
-        _chkFodGlxh = MakeChk("Chế độ Mua Phôi trong GLXH", 320, 173, 240);
+        card.Controls.Add(MakeLbl("Delay click (ms):", 320, 174, 110));
+        _numFodClick = MakeNum(438, 171, 130, 30, 3000, 200);
 
         card.Controls.AddRange(new Control[]
         {
             _numFodOvrMin, _numFodOvrMax, _numFodMaxPrice, _numFodQty,
-            _numFodTick, _numFodClick, _cmbFodSort, _chkFodGlxh
+            _numFodBatchQty, _numFodTick, _numFodClick, _chkFodGlxh
         });
         p.Controls.Add(card);
     }
@@ -730,7 +730,7 @@ internal sealed class MainForm : Form
             HoverColor = Color.FromArgb(58, 70, 96),
             Font = new Font("Segoe UI Semibold", 8.5f)
         };
-        btnTestCap.Click += (_, _) => { TestCapture(); TestLevelDetect(); TestOcrPrice(); };
+        btnTestCap.Click += (_, _) => { TestCapture(); TestLevelDetect(); };
 
         _chkNofocusInput = MakeChk("Nofocus — Ấn trực tiếp trong game (không chiếm chuột)", 14, 104, 338);
         _chkNofocusInput.ForeColor = UiTheme.AccentGreen;
@@ -794,21 +794,13 @@ internal sealed class MainForm : Form
             _dgvRules.Rows.Add($"+{lvl} → +{lvl + 1}", r.OvrMin, r.OvrMax, r.FodderCount);
         }
 
-        _numFodOvrMin.Value = Math.Clamp(_cfg.Fodder.OvrMin, 50, 140);
-        _numFodOvrMax.Value = Math.Clamp(_cfg.Fodder.OvrMax, 50, 140);
+        _numFodOvrMin.Value = Math.Clamp(_cfg.Fodder.OvrMin, 41, 200);
+        _numFodOvrMax.Value = Math.Clamp(_cfg.Fodder.OvrMax, 41, 200);
         _numFodMaxPrice.Value = Math.Clamp(_cfg.Fodder.MaxPriceBp, 0, 999_999_999_999L);
         _numFodQty.Value = Math.Clamp(_cfg.Fodder.Quantity, 1, 500);
+        _numFodBatchQty.Value = Math.Clamp(_cfg.Fodder.BatchQty, 1, 10);
         _numFodTick.Value = Math.Clamp(_cfg.Fodder.TickMs, 50, 5000);
         _numFodClick.Value = Math.Clamp(_cfg.Fodder.ClickDelayMs, 30, 3000);
-        string fodSort = _cfg.Fodder.SortMode switch
-        {
-            "price_asc" => "Giá (Thấp đến Cao)",
-            "ovr_asc" => "OVR (Thấp đến Cao)",
-            "ovr_desc" => "OVR (Cao đến Thấp)",
-            _ => _cfg.Fodder.SortMode
-        };
-        int sortIdx = _cmbFodSort.Items.IndexOf(fodSort);
-        _cmbFodSort.SelectedIndex = sortIdx >= 0 ? sortIdx : 0;
         _chkFodGlxh.Checked = _cfg.Fodder.GlxhMode;
 
         _txtWinTitle.Text = _cfg.Coords.WindowTitleSubstr;
@@ -865,8 +857,8 @@ internal sealed class MainForm : Form
             for (int i = 0; i < _dgvRules.Rows.Count && i < 9; i++)
             {
                 var row = _dgvRules.Rows[i];
-                int ovrMin = int.TryParse(row.Cells[1].Value?.ToString(), out int v1) ? Math.Clamp(v1, 50, 140) : 101 + i;
-                int ovrMax = int.TryParse(row.Cells[2].Value?.ToString(), out int v2) ? Math.Clamp(v2, 50, 140) : 105 + i;
+                int ovrMin = int.TryParse(row.Cells[1].Value?.ToString(), out int v1) ? Math.Clamp(v1, 41, 200) : 101 + i;
+                int ovrMax = int.TryParse(row.Cells[2].Value?.ToString(), out int v2) ? Math.Clamp(v2, 41, 200) : 105 + i;
                 int cnt = int.TryParse(row.Cells[3].Value?.ToString(), out int v3) ? Math.Clamp(v3, 1, 5) : 5;
                 rules.Add(new LevelRule { Level = i + 1, OvrMin = ovrMin, OvrMax = ovrMax, FodderCount = cnt });
             }
@@ -876,9 +868,9 @@ internal sealed class MainForm : Form
             _cfg.Fodder.OvrMax = (int)_numFodOvrMax.Value;
             _cfg.Fodder.MaxPriceBp = (long)_numFodMaxPrice.Value;
             _cfg.Fodder.Quantity = (int)_numFodQty.Value;
+            _cfg.Fodder.BatchQty = (int)_numFodBatchQty.Value;
             _cfg.Fodder.TickMs = (int)_numFodTick.Value;
             _cfg.Fodder.ClickDelayMs = (int)_numFodClick.Value;
-            _cfg.Fodder.SortMode = _cmbFodSort.SelectedItem?.ToString() ?? "price_asc";
             _cfg.Fodder.GlxhMode = _chkFodGlxh.Checked;
 
             var parsedCoords = JsonSerializer.Deserialize<CoordsConfig>(_txtCoordsJson.Text);
@@ -1154,18 +1146,21 @@ internal sealed class MainForm : Form
         if (game == null || game.Value.IsMinimized) return;
         using Bitmap? frame = GameWindow.CaptureFullClient(game.Value, _cfg.Coords.CaptureMethod);
         if (frame == null) return;
-        var (lvl, score) = _vis.DetectCardLevel(frame, _cfg.Coords.RoiCardLevel, _cfg.Coords.Scale);
-        Log($"[Test] Mức thẻ: +{(lvl?.ToString() ?? "None")} (score={score:F3})");
-    }
 
-    private void TestOcrPrice()
-    {
-        GameWindowInfo? game = GameWindow.Find(_cfg.Coords.WindowTitleSubstr);
-        if (game == null || game.Value.IsMinimized) return;
-        using Bitmap? frame = GameWindow.CaptureFullClient(game.Value, _cfg.Coords.CaptureMethod);
-        if (frame == null) return;
-        var (val, raw) = _vis.OcrInt(frame, _cfg.Coords.RoiMarketFirstPrice);
-        Log($"[Test] OCR giá dòng 1: {val?.ToString("N0") ?? "None"} (raw='{raw}')");
+        bool ready643 = VisionEngine.IsUpgradeScreenPixelReady(frame);
+        bool blue1064 = VisionEngine.IsBlue(VisionEngine.GetPixelBase(frame, 1064, 148));
+        var (lvl, score) = _vis.DetectCardLevelAutoMua(frame, threshold: 0.90);
+        Log($"[Test] Mức thẻ: +{(lvl?.ToString() ?? "None")} (score={score:F3}) | Ready(643,230)={ready643} | Blue(1064,148)={blue1064}");
+
+        List<FodderRowInfo> rows = _vis.ScanFodderRows(frame, checkThreshold: 0.90);
+        var parts = new List<string>(rows.Count);
+        foreach (var r in rows)
+        {
+            if (!r.HasCheck) parts.Add($"r{r.RowIndex + 1}:-");
+            else if (r.IsLocked) parts.Add($"r{r.RowIndex + 1}:LOCK");
+            else parts.Add($"r{r.RowIndex + 1}:{r.Ovr?.ToString() ?? "?"}");
+        }
+        Log($"[Test] Phôi 10 hàng: [{string.Join(" | ", parts)}]");
     }
 
     private void PickCursor3s()

@@ -132,22 +132,113 @@ internal sealed class Tesseract55 : IDisposable
     }
 }
 
+internal readonly record struct FodderRowInfo(
+    int RowIndex,
+    bool HasCheck,
+    double CheckScore,
+    int CheckBaseX,
+    int CheckBaseY,
+    bool IsLocked,
+    int? Ovr,
+    Color PortraitColor);
+
 /// <summary>
-/// Port of AutoUpgradeTool vision.py: template matching (TM_CCOEFF_NORMED),
-/// RGB pixel color check, fodder variance check, and Tesseract55 OCR.
+/// 1-to-1 Vision engine matching AutoMua.exe:
+/// - Exact OpenCV BGR color predicates (IsWhite, IsLightGray, IsGreen, IsBlue, ColorNear)
+/// - Grayscale TM_CCOEFF_NORMED template matching for the1..the12, check, arrow_up, icon_chat
+/// - 10-row fodder scanner (check.bmp + Lock pixel at (955, rowY+23) + OVR OCR at (867, rowY, 32, 39) + portrait sample at (716, 230+row*40))
+/// - Tesseract55 OCR for OVR, Min/Max OVR inputs, and bought count.
 /// </summary>
 internal sealed class VisionEngine : IDisposable
 {
-    private sealed record RgbImage(int Width, int Height, byte[] Bgr);
+    private sealed record GrayImage(int Width, int Height, byte[] Gray);
 
     private readonly object _lock = new();
     private Tesseract55? _tess;
     private bool _tessFailed;
-    private readonly Dictionary<string, Dictionary<int, RgbImage>> _levelTemplates = new();
-    private readonly Dictionary<string, Dictionary<string, RgbImage>> _miscTemplates = new();
+    private readonly Dictionary<string, Dictionary<int, GrayImage>> _levelTemplates = new();
+    private readonly Dictionary<string, Dictionary<string, GrayImage>> _miscTemplates = new();
 
     public string Scale { get; set; } = "Scale_100";
     public string AutoMuaRoot { get; set; } = @"C:\Program Files\AutoMua";
+
+    // =========================================================================
+    // Exact AutoMua.exe Color Predicates (decoded from 0x1400a4010..0x1400a41d0)
+    // =========================================================================
+
+    /// <summary>pred_bfbe8 (0x1400a4010): B > 150 && G > 150 && R > 150 (lock icon, BP panel, white indicators)</summary>
+    public static bool IsWhite(Color c) => c.B > 150 && c.G > 150 && c.R > 150;
+
+    /// <summary>pred_bfc18 (0x1400a4070): B > 140 && G > 140 && R > 140 (upgrade animation light-gray pixel)</summary>
+    public static bool IsLightGray(Color c) => c.B > 140 && c.G > 140 && c.R > 140;
+
+    /// <summary>pred_bfc78 (0x1400a4120): B < 150 && G > 150 && R < 100 (neon green FC Online action buttons)</summary>
+    public static bool IsGreen(Color c) => c.B < 150 && c.G > 150 && c.R < 100;
+
+    /// <summary>pred_bfca8 (0x1400a4180): B > 230 && G < 170 && R < 70 (bright blue upgrade-screen tab badge)</summary>
+    public static bool IsBlue(Color c) => c.B > 230 && c.G < 170 && c.R < 70;
+
+    public static bool ColorNear(Color c, int r, int g, int b, int tol)
+        => Math.Abs(c.R - r) <= tol && Math.Abs(c.G - g) <= tol && Math.Abs(c.B - b) <= tol;
+
+    public static bool ColorsNear(Color a, Color b, int tol = 5)
+        => Math.Abs(a.R - b.R) <= tol && Math.Abs(a.G - b.G) <= tol && Math.Abs(a.B - b.B) <= tol;
+
+    public static Color GetPixelBase(Bitmap frame, int baseX, int baseY)
+    {
+        Point pt = GameWindow.ScalePt(frame.Width, frame.Height, baseX, baseY);
+        return frame.GetPixel(pt.X, pt.Y);
+    }
+
+    public static Bitmap CropBase(Bitmap frame, int baseX, int baseY, int baseW, int baseH)
+    {
+        Rectangle r = GameWindow.ScaleRect(frame.Width, frame.Height, baseX, baseY, baseW, baseH);
+        return frame.Clone(r, PixelFormat.Format32bppArgb);
+    }
+
+    /// <summary>
+    /// Exact AutoMua.exe WaitScanLine (0x25c00): scans pixels along (x1,y1)..(x2,y2) in 1280x720 base space.
+    /// </summary>
+    public static (bool found, int baseX, int baseY) ScanLineBase(
+        Bitmap frame, int baseX1, int baseY1, int baseX2, int baseY2, Func<Color, bool> pred)
+    {
+        int dx = baseX2 - baseX1;
+        int dy = baseY2 - baseY1;
+        int dist = Math.Max(Math.Abs(dx), Math.Abs(dy));
+        int step = Math.Max(1, Math.Min(3, dist / 20));
+        if (dist == 0)
+        {
+            Color c = GetPixelBase(frame, baseX1, baseY1);
+            return (pred(c), baseX1, baseY1);
+        }
+
+        for (int i = 0; i <= dist; i += step)
+        {
+            int bx = baseX1 + dx * i / dist;
+            int by = baseY1 + dy * i / dist;
+            Color c = GetPixelBase(frame, bx, by);
+            if (pred(c))
+                return (true, bx, by);
+        }
+        return (false, 0, 0);
+    }
+
+    /// <summary>
+    /// AutoMua.exe DetectLvl_85000 ready check: pixel (643, 230) matches RGB(120,120,115) or RGB(7,244,104).
+    /// </summary>
+    public static bool IsUpgradeScreenPixelReady(Bitmap frame)
+    {
+        Color c = GetPixelBase(frame, 643, 230);
+        return ColorNear(c, 120, 120, 115, 18) || ColorNear(c, 7, 244, 104, 20);
+    }
+
+    public static string ResolveScaleForWidth(int clientWidth, string fallback = "Scale_100")
+    {
+        if (clientWidth >= 1800) return "Scale_150";
+        if (clientWidth >= 1450) return "Scale_125";
+        if (clientWidth >= 900) return "Scale_100";
+        return fallback;
+    }
 
     public void ResetCache()
     {
@@ -180,11 +271,11 @@ internal sealed class VisionEngine : IDisposable
         }
     }
 
-    private static RgbImage BitmapToRgb(Bitmap bmp)
+    private static GrayImage BitmapToGrayImage(Bitmap bmp)
     {
         int w = bmp.Width;
         int h = bmp.Height;
-        byte[] bgr = new byte[w * h * 3];
+        byte[] gray = new byte[w * h];
         var rect = new Rectangle(0, 0, w, h);
         BitmapData data = bmp.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         try
@@ -196,18 +287,20 @@ internal sealed class VisionEngine : IDisposable
                 for (int y = 0; y < h; y++)
                 {
                     byte* row = scan0 + y * stride;
-                    int dst = y * w * 3;
+                    int dst = y * w;
                     for (int x = 0; x < w; x++)
                     {
-                        bgr[dst + x * 3 + 0] = row[x * 4 + 0];
-                        bgr[dst + x * 3 + 1] = row[x * 4 + 1];
-                        bgr[dst + x * 3 + 2] = row[x * 4 + 2];
+                        // Standard OpenCV BGR2GRAY weights: 0.114*B + 0.587*G + 0.299*R
+                        int b = row[x * 4 + 0];
+                        int g = row[x * 4 + 1];
+                        int r = row[x * 4 + 2];
+                        gray[dst + x] = (byte)((29 * b + 150 * g + 77 * r) >> 8);
                     }
                 }
             }
         }
         finally { bmp.UnlockBits(data); }
-        return new RgbImage(w, h, bgr);
+        return new GrayImage(w, h, gray);
     }
 
     private string? FindTemplatesDir(string scale)
@@ -220,57 +313,60 @@ internal sealed class VisionEngine : IDisposable
         return null;
     }
 
-    private static RgbImage? LoadEmbeddedTemplate(string scale, string fileName)
+    private static GrayImage? LoadEmbeddedTemplate(string scale, string fileName)
     {
         var asm = typeof(VisionEngine).Assembly;
         string resName = $"FcoTool.Resources.{scale}.{fileName}";
         using Stream? stream = asm.GetManifestResourceStream(resName);
         if (stream == null) return null;
         using var bmp = new Bitmap(stream);
-        return BitmapToRgb(bmp);
+        return BitmapToGrayImage(bmp);
     }
 
     private void LoadScaleTemplates(string scale)
     {
-        if (_levelTemplates.ContainsKey(scale)) return;
-
-        var levels = new Dictionary<int, RgbImage>();
-        var misc = new Dictionary<string, RgbImage>();
-        string? dir = FindTemplatesDir(scale);
-
-        for (int lvl = 1; lvl <= 12; lvl++)
+        lock (_lock)
         {
-            string fname = $"the{lvl}.bmp";
-            RgbImage? img = LoadEmbeddedTemplate(scale, fname);
-            if (img == null && dir != null)
-            {
-                string p = Path.Combine(dir, fname);
-                if (File.Exists(p))
-                {
-                    using var bmp = new Bitmap(p);
-                    img = BitmapToRgb(bmp);
-                }
-            }
-            if (img != null) levels[lvl] = img;
-        }
+            if (_levelTemplates.ContainsKey(scale)) return;
 
-        foreach (string name in new[] { "check.bmp", "arrow_up.bmp", "icon_chat.bmp" })
-        {
-            RgbImage? img = LoadEmbeddedTemplate(scale, name);
-            if (img == null && dir != null)
-            {
-                string p = Path.Combine(dir, name);
-                if (File.Exists(p))
-                {
-                    using var bmp = new Bitmap(p);
-                    img = BitmapToRgb(bmp);
-                }
-            }
-            if (img != null) misc[name] = img;
-        }
+            var levels = new Dictionary<int, GrayImage>();
+            var misc = new Dictionary<string, GrayImage>();
+            string? dir = FindTemplatesDir(scale);
 
-        _levelTemplates[scale] = levels;
-        _miscTemplates[scale] = misc;
+            for (int lvl = 1; lvl <= 12; lvl++)
+            {
+                string fname = $"the{lvl}.bmp";
+                GrayImage? img = LoadEmbeddedTemplate(scale, fname);
+                if (img == null && dir != null)
+                {
+                    string p = Path.Combine(dir, fname);
+                    if (File.Exists(p))
+                    {
+                        using var bmp = new Bitmap(p);
+                        img = BitmapToGrayImage(bmp);
+                    }
+                }
+                if (img != null) levels[lvl] = img;
+            }
+
+            foreach (string name in new[] { "check.bmp", "arrow_up.bmp", "icon_chat.bmp" })
+            {
+                GrayImage? img = LoadEmbeddedTemplate(scale, name);
+                if (img == null && dir != null)
+                {
+                    string p = Path.Combine(dir, name);
+                    if (File.Exists(p))
+                    {
+                        using var bmp = new Bitmap(p);
+                        img = BitmapToGrayImage(bmp);
+                    }
+                }
+                if (img != null) misc[name] = img;
+            }
+
+            _levelTemplates[scale] = levels;
+            _miscTemplates[scale] = misc;
+        }
     }
 
     public static Bitmap Crop(Bitmap frame, int[] roi)
@@ -288,14 +384,15 @@ internal sealed class VisionEngine : IDisposable
     }
 
     /// <summary>
-    /// Exact OpenCV TM_CCOEFF_NORMED (zero-mean normalized cross-correlation over all 3 BGR channels).
+    /// Exact OpenCV grayscale TM_CCOEFF_NORMED (zero-mean normalized cross-correlation).
+    /// Uses fast coarse+refine when search area is large (>40k px), exhaustive otherwise.
     /// </summary>
     public static (double bestScore, int bestX, int bestY) MatchTemplateNcc(Bitmap patchBmp, Bitmap tmplBmp)
     {
-        return MatchTemplateNcc(BitmapToRgb(patchBmp), BitmapToRgb(tmplBmp));
+        return MatchTemplateGrayNcc(BitmapToGrayImage(patchBmp), BitmapToGrayImage(tmplBmp));
     }
 
-    private static (double bestScore, int bestX, int bestY) MatchTemplateNcc(RgbImage img, RgbImage tmpl)
+    private static (double bestScore, int bestX, int bestY) MatchTemplateGrayNcc(GrayImage img, GrayImage tmpl)
     {
         int iw = img.Width, ih = img.Height;
         int tw = tmpl.Width, th = tmpl.Height;
@@ -303,73 +400,93 @@ internal sealed class VisionEngine : IDisposable
             return (-1.0, 0, 0);
 
         int n = tw * th;
-        // Precompute zero-mean template per channel
-        double meanB = 0, meanG = 0, meanR = 0;
-        for (int i = 0; i < n; i++)
-        {
-            meanB += tmpl.Bgr[i * 3 + 0];
-            meanG += tmpl.Bgr[i * 3 + 1];
-            meanR += tmpl.Bgr[i * 3 + 2];
-        }
-        meanB /= n; meanG /= n; meanR /= n;
+        double meanT = 0;
+        byte[] tb = tmpl.Gray;
+        for (int i = 0; i < n; i++) meanT += tb[i];
+        meanT /= n;
 
-        double[] tzm = new double[n * 3];
+        double[] tzm = new double[n];
         double tNormSq = 0.0;
         for (int i = 0; i < n; i++)
         {
-            double db = tmpl.Bgr[i * 3 + 0] - meanB;
-            double dg = tmpl.Bgr[i * 3 + 1] - meanG;
-            double dr = tmpl.Bgr[i * 3 + 2] - meanR;
-            tzm[i * 3 + 0] = db;
-            tzm[i * 3 + 1] = dg;
-            tzm[i * 3 + 2] = dr;
-            tNormSq += db * db + dg * dg + dr * dr;
+            double d = tb[i] - meanT;
+            tzm[i] = d;
+            tNormSq += d * d;
         }
         if (tNormSq < 1e-9) return (-1.0, 0, 0);
 
-        double bestScore = -1.0;
-        int bestX = 0, bestY = 0;
         int maxY = ih - th;
         int maxX = iw - tw;
-        byte[] ib = img.Bgr;
+        byte[] ib = img.Gray;
 
-        for (int oy = 0; oy <= maxY; oy++)
+        double EvalAt(int ox, int oy)
         {
-            for (int ox = 0; ox <= maxX; ox++)
+            double sumI = 0, sumI2 = 0, dot = 0;
+            int tIdx = 0;
+            for (int ty = 0; ty < th; ty++)
             {
-                double sumB = 0, sumG = 0, sumR = 0;
-                double sumB2 = 0, sumG2 = 0, sumR2 = 0;
-                double dot = 0;
-                int tIdx = 0;
-
-                for (int ty = 0; ty < th; ty++)
+                int rowBase = (oy + ty) * iw + ox;
+                for (int tx = 0; tx < tw; tx++)
                 {
-                    int rowBase = ((oy + ty) * iw + ox) * 3;
-                    for (int tx = 0; tx < tw; tx++)
+                    double v = ib[rowBase + tx];
+                    sumI += v;
+                    sumI2 += v * v;
+                    dot += v * tzm[tIdx++];
+                }
+            }
+            double iNormSq = sumI2 - sumI * sumI / n;
+            if (iNormSq < 1e-9) return -1.0;
+            return dot / Math.Sqrt(tNormSq * iNormSq);
+        }
+
+        double bestScore = -1.0;
+        int bestX = 0, bestY = 0;
+
+        bool useCoarse = (long)(maxX + 1) * (maxY + 1) > 25000;
+        if (useCoarse)
+        {
+            for (int oy = 0; oy <= maxY; oy += 2)
+            {
+                for (int ox = 0; ox <= maxX; ox += 2)
+                {
+                    double score = EvalAt(ox, oy);
+                    if (score > bestScore)
                     {
-                        int p = rowBase + tx * 3;
-                        double b = ib[p + 0];
-                        double g = ib[p + 1];
-                        double r = ib[p + 2];
-                        sumB += b; sumG += g; sumR += r;
-                        sumB2 += b * b; sumG2 += g * g; sumR2 += r * r;
-                        dot += b * tzm[tIdx] + g * tzm[tIdx + 1] + r * tzm[tIdx + 2];
-                        tIdx += 3;
+                        bestScore = score;
+                        bestX = ox;
+                        bestY = oy;
                     }
                 }
-
-                // Variance of image patch = sum(x^2) - (sum(x))^2 / n
-                double iNormSq = (sumB2 - sumB * sumB / n)
-                               + (sumG2 - sumG * sumG / n)
-                               + (sumR2 - sumR * sumR / n);
-                if (iNormSq < 1e-9) continue;
-
-                double score = dot / Math.Sqrt(tNormSq * iNormSq);
-                if (score > bestScore)
+            }
+            int rx1 = Math.Max(0, bestX - 2), rx2 = Math.Min(maxX, bestX + 2);
+            int ry1 = Math.Max(0, bestY - 2), ry2 = Math.Min(maxY, bestY + 2);
+            for (int oy = ry1; oy <= ry2; oy++)
+            {
+                for (int ox = rx1; ox <= rx2; ox++)
                 {
-                    bestScore = score;
-                    bestX = ox;
-                    bestY = oy;
+                    double score = EvalAt(ox, oy);
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestX = ox;
+                        bestY = oy;
+                    }
+                }
+            }
+        }
+        else
+        {
+            for (int oy = 0; oy <= maxY; oy++)
+            {
+                for (int ox = 0; ox <= maxX; ox++)
+                {
+                    double score = EvalAt(ox, oy);
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestX = ox;
+                        bestY = oy;
+                    }
                 }
             }
         }
@@ -377,115 +494,166 @@ internal sealed class VisionEngine : IDisposable
         return (bestScore, bestX, bestY);
     }
 
-    public (int? level, double score) DetectCardLevel(Bitmap frame, int[] roi, string? scale = null, double threshold = 0.78)
+    /// <summary>
+    /// Exact AutoMua.exe DetectCardLevel (DetectLvl_85000_c3600):
+    /// Crops ScaleRect(180, 160, 150, 150), matches the1..the12.bmp in grayscale (TM_CCOEFF_NORMED).
+    /// </summary>
+    public (int? level, double score) DetectCardLevelAutoMua(Bitmap frame, double threshold = 0.90)
     {
-        string sc = scale ?? Scale;
+        string sc = ResolveScaleForWidth(frame.Width, Scale);
         LoadScaleTemplates(sc);
         if (!_levelTemplates.TryGetValue(sc, out var map) || map.Count == 0)
             return (null, 0.0);
 
-        (int? bestLvl, double bestScore) ScanRoi(int[] r)
+        using Bitmap patch = CropBase(frame, 180, 160, 150, 150);
+        GrayImage patchGray = BitmapToGrayImage(patch);
+
+        int? bestLvl = null;
+        double bestScore = -1.0;
+        foreach (var (lvl, tmpl) in map)
         {
-            using Bitmap patch = Crop(frame, r);
-            RgbImage patchRgb = BitmapToRgb(patch);
-            int? lvlBest = null;
-            double scBest = -1.0;
-            foreach (var (lvl, tmpl) in map)
+            var (score, _, _) = MatchTemplateGrayNcc(patchGray, tmpl);
+            if (score > bestScore)
             {
-                var (score, _, _) = MatchTemplateNcc(patchRgb, tmpl);
-                if (score > scBest) { scBest = score; lvlBest = lvl; }
+                bestScore = score;
+                bestLvl = lvl;
             }
-            return (lvlBest, scBest);
         }
-
-        var (bestLvl, bestScore) = ScanRoi(roi);
-        if (bestScore >= threshold)
-            return (bestLvl, bestScore);
-
-        // Fallback: wider left-card zone scaled from 1280x720 so slight window/ROI drift never misses
-        double sx = frame.Width / 1280.0;
-        double sy = frame.Height / 720.0;
-        int[] wideRoi =
-        {
-            (int)Math.Round(175 * sx),
-            (int)Math.Round(195 * sy),
-            (int)Math.Round(110 * sx),
-            (int)Math.Round(95 * sy)
-        };
-        var (fbLvl, fbScore) = ScanRoi(wideRoi);
-        if (fbScore > bestScore) { bestLvl = fbLvl; bestScore = fbScore; }
 
         if (bestScore < threshold) return (null, bestScore);
         return (bestLvl, bestScore);
     }
 
-    public List<Point> FindUncheckedFodderRows(Bitmap frame, string? scale = null, double threshold = 0.85)
+    public (int? level, double score) DetectCardLevel(Bitmap frame, int[]? roi = null, string? scale = null, double threshold = 0.90)
     {
-        var results = new List<Point>();
-        string sc = scale ?? Scale;
-        LoadScaleTemplates(sc);
-        if (!_miscTemplates.TryGetValue(sc, out var map) || !map.TryGetValue("check.bmp", out var tmpl))
-            return results;
+        var (lvl, sc) = DetectCardLevelAutoMua(frame, threshold);
+        if (lvl.HasValue || roi == null || roi.Length < 4)
+            return (lvl, sc);
 
-        double sx = frame.Width / 1280.0;
-        double sy = frame.Height / 720.0;
-        int colX = Math.Clamp((int)Math.Round(1062 * sx), 0, Math.Max(0, frame.Width - tmpl.Width - 2));
-        int colW = Math.Clamp((int)Math.Round(48 * sx), tmpl.Width + 2, frame.Width - colX);
-        int startY = Math.Clamp((int)Math.Round(245 * sy), 0, Math.Max(0, frame.Height - tmpl.Height - 2));
-        int endY = Math.Clamp((int)Math.Round(612 * sy), startY + tmpl.Height + 2, frame.Height);
-        int bandStep = Math.Max(14, (int)Math.Round(36 * sy));
-        int bandH = Math.Max(tmpl.Height + 6, (int)Math.Round(42 * sy));
+        // Optional fallback to user-configured custom ROI if AutoMua ROI missed
+        string s = scale ?? ResolveScaleForWidth(frame.Width, Scale);
+        LoadScaleTemplates(s);
+        if (!_levelTemplates.TryGetValue(s, out var map) || map.Count == 0)
+            return (null, sc);
 
-        for (int y = startY; y + tmpl.Height <= endY; y += bandStep)
-        {
-            int h = Math.Min(bandH, endY - y);
-            if (h < tmpl.Height) break;
-            using Bitmap band = Crop(frame, new[] { colX, y, colW, h });
-            var (score, bx, by) = MatchTemplateNcc(BitmapToRgb(band), tmpl);
-            if (score >= threshold)
-            {
-                int cx = colX + bx + tmpl.Width / 2;
-                int cy = y + by + tmpl.Height / 2;
-                if (results.Count == 0 || Math.Abs(cy - results[^1].Y) >= (int)Math.Round(22 * sy))
-                    results.Add(new Point(cx, cy));
-            }
-        }
-        return results;
-    }
-
-    public int? OcrRowOvr(Bitmap frame, int rowCenterY)
-    {
-        double sx = frame.Width / 1280.0;
-        double sy = frame.Height / 720.0;
-        int rx = (int)Math.Round(855 * sx);
-        int rw = (int)Math.Round(56 * sx);
-        int rh = (int)Math.Round(28 * sy);
-        int ry = Math.Max(0, rowCenterY - rh / 2);
-
-        var (val, _) = OcrInt(frame, new[] { rx, ry, rw, rh });
-        if (val.HasValue && val.Value >= 50 && val.Value <= 160)
-            return (int)val.Value;
-        return null;
-    }
-
-    public static ulong ComputeRoiSignature(Bitmap frame, int[] roi)
-    {
         using Bitmap patch = Crop(frame, roi);
-        byte[] gray = DigitOcr.BitmapToGray(patch);
-        ulong hash = 14695981039346656037UL;
-        int step = Math.Max(1, gray.Length / 1024);
-        for (int i = 0; i < gray.Length; i += step)
+        GrayImage patchGray = BitmapToGrayImage(patch);
+        int? bestLvl = null;
+        double bestScore = sc;
+        foreach (var (k, tmpl) in map)
         {
-            hash ^= (byte)(gray[i] >> 3);
-            hash *= 1099511628211UL;
+            var (score, _, _) = MatchTemplateGrayNcc(patchGray, tmpl);
+            if (score > bestScore) { bestScore = score; bestLvl = k; }
         }
-        return hash;
+        return bestScore >= threshold ? (bestLvl, bestScore) : (null, bestScore);
+    }
+
+    /// <summary>
+    /// Exact AutoMua.exe ScanOvrMoveNext_bf380 + SampleRowColor_846c0:
+    /// Scans all 10 fodder rows (row = 0..9, rowY = 210 + row * 40):
+    ///   - check.bmp in (990, rowY, 134, 40) threshold 0.90
+    ///   - Lock check pixel at (955, rowY + 23) via IsWhite
+    ///   - OVR OCR in (867, rowY, 32, 39) clamped 1..200
+    ///   - Portrait sample at (716, 230 + row * 40) for bottom-of-list detection
+    /// </summary>
+    public List<FodderRowInfo> ScanFodderRows(Bitmap frame, double checkThreshold = 0.90)
+    {
+        var rows = new List<FodderRowInfo>(10);
+        string sc = ResolveScaleForWidth(frame.Width, Scale);
+        LoadScaleTemplates(sc);
+        _miscTemplates.TryGetValue(sc, out var misc);
+        GrayImage? checkTmpl = null;
+        misc?.TryGetValue("check.bmp", out checkTmpl);
+
+        double invSx = GameWindow.BaseWidth / Math.Max(1, frame.Width);
+        double invSy = GameWindow.BaseHeight / Math.Max(1, frame.Height);
+
+        for (int row = 0; row < 10; row++)
+        {
+            int rowY = 210 + row * 40;
+            Color portrait = GetPixelBase(frame, 716, 230 + row * 40);
+
+            bool hasCheck = false;
+            double checkScore = 0.0;
+            int checkBaseX = 1085;
+            int checkBaseY = rowY + 20;
+
+            if (checkTmpl != null)
+            {
+                Rectangle chkRect = GameWindow.ScaleRect(frame.Width, frame.Height, 990, rowY, 134, 40);
+                using Bitmap chkPatch = frame.Clone(chkRect, PixelFormat.Format32bppArgb);
+                var (score, bx, by) = MatchTemplateGrayNcc(BitmapToGrayImage(chkPatch), checkTmpl);
+                checkScore = score;
+                if (score >= checkThreshold)
+                {
+                    hasCheck = true;
+                    checkBaseX = (int)Math.Round((chkRect.X + bx + checkTmpl.Width / 2.0) * invSx);
+                    checkBaseY = (int)Math.Round((chkRect.Y + by + checkTmpl.Height / 2.0) * invSy);
+                }
+            }
+
+            if (!hasCheck)
+            {
+                rows.Add(new FodderRowInfo(row, false, checkScore, checkBaseX, checkBaseY, false, null, portrait));
+                continue;
+            }
+
+            // Exact Lock check: pixel (955, rowY + 23) is white when padlock icon is present
+            bool isLocked = IsWhite(GetPixelBase(frame, 955, rowY + 23));
+            int? ovr = null;
+            if (!isLocked)
+                ovr = OcrSmallIntBase(frame, 867, rowY, 32, 39, 1, 200);
+
+            rows.Add(new FodderRowInfo(row, true, checkScore, checkBaseX, checkBaseY, isLocked, ovr, portrait));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Exact AutoMua.exe SortFodder check: arrow_up.bmp near column header (x + 6, y - 6, 14, 14)
+    /// (padded +-3px so DPI rounding never clips template bounds).
+    /// </summary>
+    public (bool matched, double score) HasArrowUp(Bitmap frame, int headerBaseX, int headerBaseY, double threshold = 0.85)
+    {
+        string sc = ResolveScaleForWidth(frame.Width, Scale);
+        LoadScaleTemplates(sc);
+        if (!_miscTemplates.TryGetValue(sc, out var map) || !map.TryGetValue("arrow_up.bmp", out var tmpl))
+            return (false, 0.0);
+
+        using Bitmap patch = CropBase(frame, headerBaseX + 2, headerBaseY - 9, 22, 20);
+        var (score, _, _) = MatchTemplateGrayNcc(BitmapToGrayImage(patch), tmpl);
+        return (score >= threshold, score);
+    }
+
+    /// <summary>
+    /// Exact AutoMua.exe fn_85ce0: checks if icon_chat.bmp sits inside active workspace (153, 93, 1007, 586).
+    /// Returns center in 1280x720 base space if found.
+    /// </summary>
+    public (bool found, int baseX, int baseY, double score) FindChatIcon(Bitmap frame, double threshold = 0.85)
+    {
+        string sc = ResolveScaleForWidth(frame.Width, Scale);
+        LoadScaleTemplates(sc);
+        if (!_miscTemplates.TryGetValue(sc, out var map) || !map.TryGetValue("icon_chat.bmp", out var tmpl))
+            return (false, 0, 0, 0.0);
+
+        Rectangle area = GameWindow.ScaleRect(frame.Width, frame.Height, 153, 93, 1007, 586);
+        using Bitmap patch = frame.Clone(area, PixelFormat.Format32bppArgb);
+        var (score, bx, by) = MatchTemplateGrayNcc(BitmapToGrayImage(patch), tmpl);
+        if (score < threshold)
+            return (false, 0, 0, score);
+
+        double invSx = GameWindow.BaseWidth / Math.Max(1, frame.Width);
+        double invSy = GameWindow.BaseHeight / Math.Max(1, frame.Height);
+        int cx = (int)Math.Round((area.X + bx + tmpl.Width / 2.0) * invSx);
+        int cy = (int)Math.Round((area.Y + by + tmpl.Height / 2.0) * invSy);
+        return (true, cx, cy, score);
     }
 
     public (bool matched, double score, Point center) MatchNamedTemplate(
         Bitmap frame, string templateName, int[]? roi = null, string? scale = null, double threshold = 0.80)
     {
-        string sc = scale ?? Scale;
+        string sc = scale ?? ResolveScaleForWidth(frame.Width, Scale);
         LoadScaleTemplates(sc);
         if (!_miscTemplates.TryGetValue(sc, out var map) || !map.TryGetValue(templateName, out var tmpl))
             return (false, 0.0, Point.Empty);
@@ -496,8 +664,7 @@ internal sealed class VisionEngine : IDisposable
         Bitmap? cropped = roi != null ? Crop(frame, roi) : null;
         try
         {
-            RgbImage patchRgb = BitmapToRgb(cropped ?? frame);
-            var (score, bx, by) = MatchTemplateNcc(patchRgb, tmpl);
+            var (score, bx, by) = MatchTemplateGrayNcc(BitmapToGrayImage(cropped ?? frame), tmpl);
             var center = new Point(ox + bx + tmpl.Width / 2, oy + by + tmpl.Height / 2);
             return (score >= threshold, score, center);
         }
@@ -507,36 +674,10 @@ internal sealed class VisionEngine : IDisposable
         }
     }
 
-    public static (bool ok, Color seen) CheckColor(Bitmap frame, int x, int y, int[] rgb, int tol = 35)
+    private static (byte[] buf, int w, int h) PreprocessForTesseract(Bitmap patch, bool invert, int scaleFactor = 3)
     {
-        if (x < 0 || y < 0 || x >= frame.Width || y >= frame.Height || rgb.Length < 3)
-            return (false, Color.Black);
-        Color c = frame.GetPixel(x, y);
-        bool ok = Math.Abs(c.R - rgb[0]) <= tol && Math.Abs(c.G - rgb[1]) <= tol && Math.Abs(c.B - rgb[2]) <= tol;
-        return (ok, c);
-    }
-
-    public static bool HasFodderContent(Bitmap frame, int[] roi, double varianceThresh = 120.0)
-    {
-        using Bitmap patch = Crop(frame, roi);
-        byte[] gray = DigitOcr.BitmapToGray(patch);
-        if (gray.Length == 0) return false;
-        double mean = 0;
-        for (int i = 0; i < gray.Length; i++) mean += gray[i];
-        mean /= gray.Length;
-        double varSum = 0;
-        for (int i = 0; i < gray.Length; i++)
-        {
-            double d = gray[i] - mean;
-            varSum += d * d;
-        }
-        return (varSum / gray.Length) >= varianceThresh;
-    }
-
-    private static (byte[] buf, int w, int h) PreprocessForTesseract(Bitmap patch, bool invert)
-    {
-        int uw = Math.Max(1, patch.Width * 3);
-        int uh = Math.Max(1, patch.Height * 3);
+        int uw = Math.Max(1, patch.Width * scaleFactor);
+        int uh = Math.Max(1, patch.Height * scaleFactor);
         using var up = new Bitmap(uw, uh, PixelFormat.Format32bppArgb);
         using (Graphics g = Graphics.FromImage(up))
         {
@@ -569,6 +710,26 @@ internal sealed class VisionEngine : IDisposable
         return (outBuf, outW, outH);
     }
 
+    /// <summary>
+    /// Exact AutoMua.exe small integer OCR (OVR rows, Min/Max OVR inputs, bought count).
+    /// </summary>
+    public int? OcrSmallIntBase(Bitmap frame, int baseX, int baseY, int baseW, int baseH, int minVal = 1, int maxVal = 200)
+    {
+        Tesseract55? tess = GetTesseract();
+        if (tess == null) return null;
+
+        using Bitmap patch = CropBase(frame, baseX, baseY, baseW, baseH);
+        foreach (bool inv in new[] { true, false })
+        {
+            var (buf, w, h) = PreprocessForTesseract(patch, inv, scaleFactor: 3);
+            string txt = tess.ReadText(buf, w, h, "0123456789");
+            string digits = Regex.Replace(txt, "[^0-9]", "");
+            if (digits.Length > 0 && int.TryParse(digits, out int val) && val >= minVal && val <= maxVal)
+                return val;
+        }
+        return null;
+    }
+
     public (long? value, string raw) OcrInt(Bitmap frame, int[] roi)
     {
         Tesseract55? tess = GetTesseract();
@@ -584,15 +745,6 @@ internal sealed class VisionEngine : IDisposable
                 return (parsed, txt);
         }
         return (null, string.Empty);
-    }
-
-    public string OcrText(Bitmap frame, int[] roi)
-    {
-        Tesseract55? tess = GetTesseract();
-        if (tess == null) return string.Empty;
-        using Bitmap patch = Crop(frame, roi);
-        var (buf, w, h) = PreprocessForTesseract(patch, invert: true);
-        return tess.ReadText(buf, w, h, string.Empty);
     }
 
     public void Dispose()

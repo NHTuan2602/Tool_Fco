@@ -5,6 +5,7 @@ namespace FcoTool;
 
 internal static class NativeMethods
 {
+    public const uint WM_ACTIVATE = 0x0006;
     public const uint WM_KEYDOWN = 0x0100;
     public const uint WM_KEYUP = 0x0101;
     public const uint WM_CHAR = 0x0102;
@@ -12,6 +13,7 @@ internal static class NativeMethods
     public const uint WM_LBUTTONDOWN = 0x0201;
     public const uint WM_LBUTTONUP = 0x0202;
     public const uint WM_MOUSEWHEEL = 0x020A;
+    public const uint WM_MOUSEHWHEEL = 0x020E;
     public const uint WM_HOTKEY = 0x0312;
 
     public const int ERROR_ACCESS_DENIED = 5;
