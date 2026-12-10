@@ -66,6 +66,7 @@ internal sealed class FrmTax : Form
         _lblNet = new Label { Location = new Point(14, 190), Size = new Size(326, 26), Text = "Thực nhận: 0 BP", ForeColor = Color.FromArgb(74, 222, 128), Font = new Font("Consolas", 11.5f, FontStyle.Bold) };
 
         Controls.AddRange(new Control[] { _txtPrice, _chkSvip, _chkPc, _numCoupon, _lblTax, _lblDiscount, _lblNet });
+        Load += (_, _) => DwmHelper.EnableDarkTitleBar(Handle);
     }
 
     private void Recalc()

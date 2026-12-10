@@ -27,29 +27,43 @@ internal sealed class MainForm : Form
     private bool _upgradeRunning;
     private bool _fodderRunning;
 
-    // Theme
-    private static readonly Color BgDark = Color.FromArgb(18, 22, 30);
-    private static readonly Color CardBg = Color.FromArgb(28, 34, 46);
-    private static readonly Color InputBg = Color.FromArgb(14, 18, 25);
-    private static readonly Color AccentGreen = Color.FromArgb(34, 197, 94);
-    private static readonly Color AccentBlue = Color.FromArgb(59, 130, 246);
-    private static readonly Color AccentRed = Color.FromArgb(239, 68, 68);
-    private static readonly Color AccentAmber = Color.FromArgb(245, 158, 11);
-    private static readonly Color AccentPurple = Color.FromArgb(139, 92, 246);
-    private static readonly Color TextMain = Color.FromArgb(236, 241, 248);
-    private static readonly Color TextMuted = Color.FromArgb(148, 163, 184);
+    // Sidebar & Pages
+    private readonly List<SidebarNavButton> _navButtons = new();
+    private readonly Panel[] _pages = new Panel[4];
+    private readonly Label _lblGameBadge;
+    private readonly Label _lblEngineBadge;
+    private readonly RoundedButton _btnElevate;
 
-    // Header
-    private readonly Label _lblGameStatus;
-    private readonly Label _lblEngineStatus;
-    private readonly Button _btnElevate;
+    // Page 0: Upgrade
+    private RoundedButton _btnToggleUpgrade = null!;
+    private NumericUpDown _numTargetLvl = null!;
+    private CheckBox _chkFastSpace = null!;
+    private CheckBox _chkAutoBuy = null!;
+    private CheckBox _chkProtectBp = null!;
+    private NumericUpDown _numProtectFrom = null!;
+    private CheckBox _chkSaveSs = null!;
+    private NumericUpDown _numUpTick = null!;
+    private NumericUpDown _numUpClick = null!;
+    private NumericUpDown _numUpWait = null!;
+    private DataGridView _dgvRules = null!;
 
-    // Tab 1: PIN2
+    // Page 1: Fodder
+    private RoundedButton _btnToggleFodder = null!;
+    private NumericUpDown _numFodOvrMin = null!;
+    private NumericUpDown _numFodOvrMax = null!;
+    private NumericUpDown _numFodMaxPrice = null!;
+    private NumericUpDown _numFodQty = null!;
+    private ComboBox _cmbFodSort = null!;
+    private CheckBox _chkFodGlxh = null!;
+    private NumericUpDown _numFodTick = null!;
+    private NumericUpDown _numFodClick = null!;
+
+    // Page 2: PIN2
     private TextBox _txtPin = null!;
-    private Button _btnShowPin = null!;
+    private RoundedButton _btnShowPin = null!;
     private CheckBox _chkRememberPin = null!;
-    private Button _btnTogglePinAuto = null!;
-    private Button _btnPinNow = null!;
+    private RoundedButton _btnTogglePinAuto = null!;
+    private RoundedButton _btnPinNow = null!;
     private PictureBox _picPreview = null!;
     private Label _lblOcrStatus = null!;
     private ComboBox _cmbClickMode = null!;
@@ -61,31 +75,7 @@ internal sealed class MainForm : Form
     private NumericUpDown _numPinOffY = null!;
     private CheckBox _chkBoxCenter = null!;
 
-    // Tab 2: Upgrade
-    private Button _btnToggleUpgrade = null!;
-    private NumericUpDown _numTargetLvl = null!;
-    private CheckBox _chkFastSpace = null!;
-    private CheckBox _chkAutoBuy = null!;
-    private CheckBox _chkProtectBp = null!;
-    private NumericUpDown _numProtectFrom = null!;
-    private CheckBox _chkSaveSs = null!;
-    private NumericUpDown _numUpTick = null!;
-    private NumericUpDown _numUpClick = null!;
-    private NumericUpDown _numUpWait = null!;
-    private readonly Dictionary<int, (NumericUpDown min, NumericUpDown max, NumericUpDown cnt)> _ruleInputs = new();
-
-    // Tab 3: Fodder
-    private Button _btnToggleFodder = null!;
-    private NumericUpDown _numFodOvrMin = null!;
-    private NumericUpDown _numFodOvrMax = null!;
-    private NumericUpDown _numFodMaxPrice = null!;
-    private NumericUpDown _numFodQty = null!;
-    private ComboBox _cmbFodSort = null!;
-    private CheckBox _chkFodGlxh = null!;
-    private NumericUpDown _numFodTick = null!;
-    private NumericUpDown _numFodClick = null!;
-
-    // Tab 4: Coords & Test
+    // Page 3: Settings & Coords
     private TextBox _txtWinTitle = null!;
     private TextBox _txtAutoMuaRoot = null!;
     private ComboBox _cmbScale = null!;
@@ -105,107 +95,233 @@ internal sealed class MainForm : Form
 
         string randTag = Random.Shared.Next(0x1000, 0xFFFF).ToString("x4");
         Text = $"Display Calibration Utility [{randTag}]";
-        try
-        {
-            using Stream? icoStream = typeof(MainForm).Assembly.GetManifestResourceStream("FcoTool.Resources.icon.ico");
-            if (icoStream != null) Icon = new Icon(icoStream);
-        }
-        catch { }
-        Size = new Size(760, 740);
-        MinimumSize = new Size(740, 700);
+        Size = new Size(860, 690);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        BackColor = BgDark;
-        ForeColor = TextMain;
-        Font = new Font("Segoe UI", 9.2f);
+        BackColor = UiTheme.BgWindow;
+        ForeColor = UiTheme.TextPrimary;
+        Font = new Font("Segoe UI", 9.3f);
+        DoubleBuffered = true;
 
-        // --- Header Panel ---
-        var pnlHead = new Panel { Location = new Point(10, 10), Size = new Size(724, 52), BackColor = CardBg };
-        _lblGameStatus = new Label
+        Icon? appIco = LoadEmbeddedIcon("icon.ico");
+        if (appIco != null) Icon = appIco;
+
+        // ==================== LEFT SIDEBAR ====================
+        var sidebar = new Panel
         {
-            Location = new Point(12, 7),
-            Size = new Size(372, 18),
-            Text = "● Đang tìm FC Online (FIFAKC / fczf.exe)...",
-            ForeColor = AccentAmber,
-            Font = new Font("Segoe UI Semibold", 9.3f)
+            Location = new Point(0, 0),
+            Size = new Size(206, ClientSize.Height),
+            BackColor = UiTheme.BgSidebar
         };
-        _lblEngineStatus = new Label
+        sidebar.Paint += (_, e) =>
         {
-            Location = new Point(12, 28),
-            Size = new Size(372, 18),
-            Text = "Trạng thái: Chờ lệnh",
-            ForeColor = TextMuted,
-            Font = new Font("Consolas", 8.8f)
+            using var pen = new Pen(UiTheme.BorderSubtle, 1f);
+            e.Graphics.DrawLine(pen, sidebar.Width - 1, 0, sidebar.Width - 1, sidebar.Height);
         };
 
-        _btnElevate = MakeBtn("Admin", 390, 11, 64, 30, AccentAmber, Color.Black);
-        _btnElevate.Visible = false;
+        // Brand / Connection Header
+        var picLogo = new PictureBox
+        {
+            Location = new Point(14, 14),
+            Size = new Size(28, 28),
+            SizeMode = PictureBoxSizeMode.Zoom,
+            Image = appIco?.ToBitmap()
+        };
+        sidebar.Controls.Add(picLogo);
+        sidebar.Controls.Add(new Label
+        {
+            Location = new Point(48, 13),
+            Size = new Size(148, 20),
+            Text = "DisplayHelper",
+            ForeColor = UiTheme.TextPrimary,
+            Font = new Font("Segoe UI Bold", 11f, FontStyle.Bold)
+        });
+        sidebar.Controls.Add(new Label
+        {
+            Location = new Point(49, 32),
+            Size = new Size(146, 15),
+            Text = "Nofocus · External v1.1",
+            ForeColor = UiTheme.TextDim,
+            Font = new Font("Segoe UI", 7.8f)
+        });
+
+        var statusCard = new RoundedCard
+        {
+            Location = new Point(12, 56),
+            Size = new Size(182, 54),
+            FillColor = Color.FromArgb(14, 19, 30),
+            BorderColor = UiTheme.BorderSubtle,
+            Radius = 8
+        };
+        _lblGameBadge = new Label
+        {
+            Location = new Point(10, 8),
+            Size = new Size(162, 18),
+            Text = "● Chờ FC Online...",
+            ForeColor = UiTheme.AccentAmber,
+            Font = new Font("Segoe UI Semibold", 8.5f)
+        };
+        _lblEngineBadge = new Label
+        {
+            Location = new Point(10, 28),
+            Size = new Size(162, 16),
+            Text = "Trạng thái: Sẵn sàng",
+            ForeColor = UiTheme.TextSecondary,
+            Font = new Font("Consolas", 8f)
+        };
+        statusCard.Controls.AddRange(new Control[] { _lblGameBadge, _lblEngineBadge });
+        sidebar.Controls.Add(statusCard);
+
+        sidebar.Controls.Add(new Label
+        {
+            Location = new Point(16, 124),
+            Size = new Size(160, 16),
+            Text = "CHỨC NĂNG",
+            ForeColor = UiTheme.TextDim,
+            Font = new Font("Segoe UI Semibold", 7.8f)
+        });
+
+        AddNavItem(sidebar, 0, "Auto Nâng Cấp", "F8", UiTheme.AccentBlue, 144);
+        AddNavItem(sidebar, 1, "Auto Mua Phôi", "F9", UiTheme.AccentPurple, 188);
+        AddNavItem(sidebar, 2, "Tự nhập PIN2", "F6", UiTheme.AccentGreen, 232);
+        AddNavItem(sidebar, 3, "Cài đặt & Tọa độ", "", UiTheme.AccentAmber, 276);
+
+        // Sidebar Utility Buttons
+        sidebar.Controls.Add(new Label
+        {
+            Location = new Point(16, 336),
+            Size = new Size(160, 16),
+            Text = "TIỆN ÍCH",
+            ForeColor = UiTheme.TextDim,
+            Font = new Font("Segoe UI Semibold", 7.8f)
+        });
+
+        var btnTax = new RoundedButton
+        {
+            Location = new Point(12, 358),
+            Size = new Size(182, 34),
+            Text = "Tính Thuế Cầu Thủ",
+            NormalColor = UiTheme.BtnNeutral,
+            HoverColor = Color.FromArgb(56, 68, 92)
+        };
+        btnTax.Click += (_, _) => { using var f = new FrmTax(); f.ShowDialog(this); };
+
+        var btnSave = new RoundedButton
+        {
+            Location = new Point(12, 400),
+            Size = new Size(88, 34),
+            Text = "Lưu",
+            Image = LoadEmbeddedPng("save.png", 16, 16),
+            NormalColor = UiTheme.BtnNeutral,
+            HoverColor = Color.FromArgb(56, 68, 92)
+        };
+        btnSave.Click += (_, _) => { if (SaveFromUi()) Log($"Đã lưu cấu hình → {AppConfig.ConfigPath}"); };
+
+        var btnReset = new RoundedButton
+        {
+            Location = new Point(106, 400),
+            Size = new Size(88, 34),
+            Text = "Reset",
+            Image = LoadEmbeddedPng("reset.png", 16, 16),
+            NormalColor = UiTheme.BtnNeutral,
+            HoverColor = Color.FromArgb(56, 68, 92)
+        };
+        btnReset.Click += (_, _) => ResetDefaults();
+
+        _btnElevate = new RoundedButton
+        {
+            Location = new Point(12, 442),
+            Size = new Size(182, 34),
+            Text = "Chạy quyền Admin",
+            NormalColor = UiTheme.AccentAmber,
+            HoverColor = Color.FromArgb(251, 180, 36),
+            ForeColor = Color.Black,
+            Visible = !GameWindow.IsCurrentProcessAdmin()
+        };
         _btnElevate.Click += (_, _) => RelaunchAsAdmin();
 
-        var btnTax = MakeBtn("Tính Thuế", 460, 11, 78, 30, Color.FromArgb(51, 65, 85), TextMain);
-        btnTax.Click += (_, _) => { using var frm = new FrmTax(); frm.ShowDialog(this); };
-
-        var btnSaveTop = MakeBtn("Lưu", 544, 11, 68, 30, Color.FromArgb(51, 65, 85), TextMain);
-        btnSaveTop.Click += (_, _) => { if (SaveFromUi()) Log($"Đã lưu cấu hình → {AppConfig.ConfigPath}"); };
-
-        var btnStopAll = MakeBtn("DỪNG (F10)", 618, 11, 96, 30, AccentRed, TextMain);
-        btnStopAll.Font = new Font("Segoe UI Bold", 9f, FontStyle.Bold);
+        var btnStopAll = new RoundedButton
+        {
+            Location = new Point(12, ClientSize.Height - 54),
+            Size = new Size(182, 40),
+            Text = "DỪNG TẤT CẢ (F10)",
+            NormalColor = UiTheme.AccentRed,
+            HoverColor = Color.FromArgb(248, 92, 92),
+            Font = new Font("Segoe UI Bold", 9.4f, FontStyle.Bold)
+        };
         btnStopAll.Click += (_, _) => StopAll();
 
-        pnlHead.Controls.AddRange(new Control[] { _lblGameStatus, _lblEngineStatus, _btnElevate, btnTax, btnSaveTop, btnStopAll });
-        Controls.Add(pnlHead);
+        sidebar.Controls.AddRange(new Control[] { btnTax, btnSave, btnReset, _btnElevate, btnStopAll });
+        Controls.Add(sidebar);
 
-        // --- TabControl ---
-        var tabs = new TabControl
+        // ==================== RIGHT CONTENT CONTAINER ====================
+        var contentHost = new Panel
         {
-            Location = new Point(10, 70),
-            Size = new Size(724, 476),
-            Font = new Font("Segoe UI Semibold", 9.3f)
+            Location = new Point(216, 10),
+            Size = new Size(ClientSize.Width - 226, 496),
+            BackColor = UiTheme.BgWindow
         };
+        Controls.Add(contentHost);
 
-        var tabUpgrade = new TabPage("  Auto Nâng Cấp (F8)  ") { BackColor = BgDark, ForeColor = TextMain };
-        var tabFodder = new TabPage("  Auto Mua Phôi (F9)  ") { BackColor = BgDark, ForeColor = TextMain };
-        var tabPin2 = new TabPage("  Tự nhập PIN2 (F6/F7)  ") { BackColor = BgDark, ForeColor = TextMain };
-        var tabCoords = new TabPage("  Cài đặt & Tọa độ  ") { BackColor = BgDark, ForeColor = TextMain };
-
-        BuildUpgradeTab(tabUpgrade);
-        BuildFodderTab(tabFodder);
-        BuildPin2Tab(tabPin2);
-        BuildCoordsTab(tabCoords);
-
-        tabs.TabPages.AddRange(new[] { tabUpgrade, tabFodder, tabPin2, tabCoords });
-        Controls.Add(tabs);
-
-        // --- Log Panel ---
-        var pnlLog = new Panel { Location = new Point(10, 554), Size = new Size(724, 138), BackColor = CardBg };
-        pnlLog.Controls.Add(new Label
+        for (int i = 0; i < 4; i++)
         {
-            Location = new Point(10, 5),
-            Size = new Size(630, 16),
-            Text = "NHẬT KÝ   |   F6: Auto PIN2 · F7: Nhập PIN2 ngay · F8: Auto Nâng Cấp · F9: Auto Mua Phôi · F10: Dừng tất cả",
-            ForeColor = TextMuted,
-            Font = new Font("Segoe UI Semibold", 8.2f)
+            _pages[i] = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = UiTheme.BgWindow,
+                Visible = (i == 0)
+            };
+            contentHost.Controls.Add(_pages[i]);
+        }
+
+        BuildUpgradePage(_pages[0]);
+        BuildFodderPage(_pages[1]);
+        BuildPin2Page(_pages[2]);
+        BuildSettingsPage(_pages[3]);
+        SelectPage(0);
+
+        // ==================== BOTTOM LOG CARD ====================
+        var logCard = new RoundedCard
+        {
+            Location = new Point(216, 514),
+            Size = new Size(ClientSize.Width - 226, ClientSize.Height - 524),
+            Radius = 10
+        };
+        logCard.Controls.Add(new Label
+        {
+            Location = new Point(12, 7),
+            Size = new Size(510, 16),
+            Text = "NHẬT KÝ HOẠT ĐỘNG   ·   F6 Auto PIN2  |  F7 Nhập PIN2  |  F8 Nâng Cấp  |  F9 Mua Phôi  |  F10 Dừng",
+            ForeColor = UiTheme.TextDim,
+            Font = new Font("Segoe UI Semibold", 7.9f)
         });
-        var btnClrLog = MakeBtn("Xóa log", 650, 2, 66, 20, Color.FromArgb(51, 65, 85), TextMuted);
-        btnClrLog.Font = new Font("Segoe UI", 8f);
+        var btnClrLog = new RoundedButton
+        {
+            Location = new Point(logCard.Width - 74, 4),
+            Size = new Size(64, 20),
+            Text = "Xóa",
+            Radius = 5,
+            NormalColor = UiTheme.BtnNeutral,
+            HoverColor = Color.FromArgb(58, 70, 96),
+            Font = new Font("Segoe UI", 7.8f)
+        };
         btnClrLog.Click += (_, _) => _txtLog?.Clear();
 
         _txtLog = new TextBox
         {
-            Location = new Point(10, 25),
-            Size = new Size(704, 104),
+            Location = new Point(12, 27),
+            Size = new Size(logCard.Width - 24, logCard.Height - 36),
             Multiline = true,
             ReadOnly = true,
             ScrollBars = ScrollBars.Vertical,
-            BackColor = InputBg,
+            BackColor = UiTheme.BgInput,
             ForeColor = Color.FromArgb(203, 213, 225),
-            BorderStyle = BorderStyle.FixedSingle,
-            Font = new Font("Consolas", 8.6f)
+            BorderStyle = BorderStyle.None,
+            Font = new Font("Consolas", 8.5f)
         };
-        pnlLog.Controls.Add(btnClrLog);
-        pnlLog.Controls.Add(_txtLog);
-        Controls.Add(pnlLog);
+        logCard.Controls.AddRange(new Control[] { btnClrLog, _txtLog });
+        Controls.Add(logCard);
 
         LoadConfigToUi();
 
@@ -215,13 +331,14 @@ internal sealed class MainForm : Form
 
         Load += (_, _) =>
         {
+            DwmHelper.EnableDarkTitleBar(Handle);
             NativeMethods.RegisterHotKey(Handle, HkPin2Auto, 0, NativeMethods.VK_F6);
             NativeMethods.RegisterHotKey(Handle, HkPin2Once, 0, NativeMethods.VK_F7);
             NativeMethods.RegisterHotKey(Handle, HkUpgrade, 0, NativeMethods.VK_F8);
             NativeMethods.RegisterHotKey(Handle, HkFodder, 0, NativeMethods.VK_F9);
             NativeMethods.RegisterHotKey(Handle, HkStopAll, 0, NativeMethods.VK_F10);
             RefreshGameStatus();
-            Log($"Sẵn sàng. Quyền: {(GameWindow.IsCurrentProcessAdmin() ? "Admin" : "Standard")}. PIN2 DigitOCR (10×257) đã nạp.");
+            Log($"Sẵn sàng. Quyền: {(GameWindow.IsCurrentProcessAdmin() ? "Admin" : "Standard")} · Nofocus={(_cfg.Coords.NofocusInput ? "ON" : "OFF")} · 45 BMP + DigitOCR đã nạp.");
         };
 
         FormClosing += (_, _) =>
@@ -237,6 +354,31 @@ internal sealed class MainForm : Form
             _vis.Dispose();
             _picPreview.Image?.Dispose();
         };
+    }
+
+    private void AddNavItem(Panel sidebar, int index, string text, string hotkey, Color accent, int y)
+    {
+        var btn = new SidebarNavButton
+        {
+            Location = new Point(0, y),
+            Width = sidebar.Width - 1,
+            Text = text,
+            HotkeyTag = hotkey,
+            AccentColor = accent
+        };
+        btn.Click += (_, _) => SelectPage(index);
+        _navButtons.Add(btn);
+        sidebar.Controls.Add(btn);
+    }
+
+    private void SelectPage(int index)
+    {
+        for (int i = 0; i < _pages.Length; i++)
+        {
+            _pages[i].Visible = (i == index);
+            _navButtons[i].IsActive = (i == index);
+            _navButtons[i].Invalidate();
+        }
     }
 
     protected override void WndProc(ref Message m)
@@ -255,317 +397,372 @@ internal sealed class MainForm : Form
         base.WndProc(ref m);
     }
 
-    // ==================== TAB 1: PIN2 ====================
-    private void BuildPin2Tab(TabPage page)
+    // ==================== PAGE 0: AUTO NÂNG CẤP ====================
+    private void BuildUpgradePage(Panel p)
     {
-        var cardTop = MakeCard(8, 8, 700, 108);
-        cardTop.Controls.Add(MakeMuted("MÃ PIN CẤP 2 (4 chữ số)", 12, 8, 200));
+        int w = p.Width;
+        p.Controls.Add(MakePageHeader("Auto Nâng Cấp Cầu Thủ", "Tự nhận diện mức thẻ (+1..+12), chọn phôi, bảo vệ BP và mua phôi tự động"));
 
-        _txtPin = new TextBox
+        _btnToggleUpgrade = new RoundedButton
         {
-            Location = new Point(12, 30),
-            Size = new Size(190, 30),
-            BackColor = InputBg,
-            ForeColor = TextMain,
-            BorderStyle = BorderStyle.FixedSingle,
-            Font = new Font("Consolas", 13f, FontStyle.Bold),
-            UseSystemPasswordChar = true,
-            MaxLength = 8
+            Location = new Point(w - 208, 6),
+            Size = new Size(204, 38),
+            Text = "BẬT NÂNG CẤP (F8)",
+            NormalColor = UiTheme.AccentBlue,
+            HoverColor = Color.FromArgb(77, 146, 255),
+            Font = new Font("Segoe UI Bold", 9.5f, FontStyle.Bold)
         };
-        _txtPin.KeyPress += (_, e) => { if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar)) e.Handled = true; };
-
-        _btnShowPin = MakeBtn("Hiện", 208, 30, 58, 30, Color.FromArgb(51, 65, 85), TextMain);
-        _btnShowPin.Click += (_, _) =>
-        {
-            _txtPin.UseSystemPasswordChar = !_txtPin.UseSystemPasswordChar;
-            _btnShowPin.Text = _txtPin.UseSystemPasswordChar ? "Hiện" : "Ẩn";
-        };
-
-        _chkRememberPin = new CheckBox
-        {
-            Location = new Point(278, 34),
-            Size = new Size(165, 22),
-            Text = "Nhớ PIN2 (DPAPI)",
-            ForeColor = TextMain
-        };
-
-        _btnTogglePinAuto = MakeBtn("BẬT TỰ ĐỘNG PIN2 (F6)", 12, 68, 224, 32, AccentGreen, Color.Black);
-        _btnTogglePinAuto.Font = new Font("Segoe UI Bold", 9.2f, FontStyle.Bold);
-        _btnTogglePinAuto.Click += (_, _) => TogglePin2Auto();
-
-        _btnPinNow = MakeBtn("NHẬP NGAY (F7)", 244, 68, 150, 32, AccentBlue, TextMain);
-        _btnPinNow.Font = new Font("Segoe UI Bold", 9.2f, FontStyle.Bold);
-        _btnPinNow.Click += (_, _) => TriggerPin2Once();
-
-        var btnTestPin = MakeBtn("TEST OCR PIN2", 402, 68, 134, 32, Color.FromArgb(71, 85, 105), TextMain);
-        btnTestPin.Click += (_, _) => RunTestPin2Ocr();
-
-        cardTop.Controls.AddRange(new Control[] { _txtPin, _btnShowPin, _chkRememberPin, _btnTogglePinAuto, _btnPinNow, btnTestPin });
-        page.Controls.Add(cardTop);
-
-        // Preview
-        var cardPrev = MakeCard(8, 124, 700, 174);
-        cardPrev.Controls.Add(MakeMuted("XEM TRƯỚC OCR BÀN PHÍM 2×5", 12, 8, 260));
-        _picPreview = new PictureBox
-        {
-            Location = new Point(12, 28),
-            Size = new Size(676, 118),
-            BackColor = InputBg,
-            BorderStyle = BorderStyle.FixedSingle,
-            SizeMode = PictureBoxSizeMode.Zoom
-        };
-        _lblOcrStatus = new Label
-        {
-            Location = new Point(12, 150),
-            Size = new Size(676, 18),
-            Text = "OCR: Chưa chụp (nhấn TEST OCR PIN2 hoặc Bật Tự Động)",
-            ForeColor = TextMuted,
-            Font = new Font("Consolas", 8.6f)
-        };
-        cardPrev.Controls.AddRange(new Control[] { _picPreview, _lblOcrStatus });
-        page.Controls.Add(cardPrev);
-
-        // PIN2 Settings
-        var cardSet = MakeCard(8, 306, 700, 132);
-        cardSet.Controls.Add(MakeMuted("CẤU HÌNH PIN2", 12, 8, 200));
-
-        cardSet.Controls.Add(MakeLabel("Kiểu Click:", 12, 36, 74));
-        _cmbClickMode = MakeCombo(90, 32, 176, new[] { "PostMessage (Nofocus)", "SendInput (Chuột thật)" });
-
-        cardSet.Controls.Add(MakeLabel("Kiểu Chụp:", 286, 36, 74));
-        _cmbPinCapture = MakeCombo(364, 32, 148, new[] { "Tự động", "PrintWindow", "Window BitBlt", "Desktop BitBlt" });
-
-        _chkBoxCenter = new CheckBox
-        {
-            Location = new Point(526, 34),
-            Size = new Size(166, 22),
-            Text = "Click tâm số OCR",
-            ForeColor = TextMain
-        };
-
-        cardSet.Controls.Add(MakeLabel("Delay giữa số (ms):", 12, 70, 122));
-        _numPinDelay = MakeNum(138, 67, 68, 50, 2000, 160);
-
-        cardSet.Controls.Add(MakeLabel("Giữ click (ms):", 224, 70, 94));
-        _numPinHold = MakeNum(322, 67, 62, 10, 500, 40);
-
-        cardSet.Controls.Add(MakeLabel("Thử tối đa (tránh khóa):", 402, 70, 148));
-        _numPinRetry = MakeNum(554, 67, 56, 1, 5, 1);
-
-        cardSet.Controls.Add(MakeLabel("Lệch ROI X (px @1280):", 12, 102, 148));
-        _numPinOffX = MakeNum(164, 99, 64, -200, 200, 0);
-
-        cardSet.Controls.Add(MakeLabel("Lệch ROI Y:", 248, 102, 74));
-        _numPinOffY = MakeNum(326, 99, 64, -200, 200, 0);
-
-        cardSet.Controls.AddRange(new Control[]
-        {
-            _cmbClickMode, _cmbPinCapture, _chkBoxCenter,
-            _numPinDelay, _numPinHold, _numPinRetry, _numPinOffX, _numPinOffY
-        });
-        page.Controls.Add(cardSet);
-    }
-
-    // ==================== TAB 2: UPGRADE ====================
-    private void BuildUpgradeTab(TabPage page)
-    {
-        var cardTop = MakeCard(8, 8, 700, 128);
-        _btnToggleUpgrade = MakeBtn("BẬT AUTO NÂNG CẤP (F8)", 12, 10, 224, 34, AccentBlue, TextMain);
-        _btnToggleUpgrade.Font = new Font("Segoe UI Bold", 9.2f, FontStyle.Bold);
         _btnToggleUpgrade.Click += (_, _) => ToggleUpgrade();
+        p.Controls.Add(_btnToggleUpgrade);
 
-        cardTop.Controls.Add(MakeLabel("Mục tiêu thẻ (+):", 252, 18, 106));
-        _numTargetLvl = MakeNum(360, 15, 56, 2, 12, 5);
+        var cardOpt = new RoundedCard { Location = new Point(0, 56), Size = new Size(w, 122) };
+        cardOpt.Controls.Add(MakeSectionTitle("THIẾT LẬP CHUNG", 14, 10));
 
-        _chkFastSpace = new CheckBox { Location = new Point(432, 16), Size = new Size(250, 22), Text = "Nhấn Space bỏ qua hiệu ứng", ForeColor = TextMain };
+        cardOpt.Controls.Add(MakeLbl("Mục tiêu thẻ (+):", 14, 38, 108));
+        _numTargetLvl = MakeNum(124, 35, 56, 2, 12, 5);
 
-        _chkProtectBp = new CheckBox { Location = new Point(12, 56), Size = new Size(166, 22), Text = "Bảo vệ BP từ mức +", ForeColor = TextMain };
-        _numProtectFrom = MakeNum(180, 54, 52, 2, 12, 5);
+        _chkFastSpace = MakeChk("Nhấn Space bỏ qua hiệu ứng", 198, 37, 210);
+        _chkAutoBuy = MakeChk("Tự mua phôi khi hết", 422, 37, 180);
 
-        _chkAutoBuy = new CheckBox { Location = new Point(252, 56), Size = new Size(200, 22), Text = "Tự mua phôi khi hết", ForeColor = TextMain };
-        _chkSaveSs = new CheckBox { Location = new Point(464, 56), Size = new Size(220, 22), Text = "Lưu ảnh khi đạt mục tiêu", ForeColor = TextMain };
+        _chkProtectBp = MakeChk("Bảo vệ BP từ mức +", 14, 66, 152);
+        _numProtectFrom = MakeNum(168, 64, 52, 2, 12, 5);
+        _chkSaveSs = MakeChk("Lưu ảnh khi đạt mục tiêu", 240, 66, 200);
 
-        cardTop.Controls.Add(MakeLabel("Tick (ms):", 12, 92, 64));
-        _numUpTick = MakeNum(78, 89, 72, 50, 5000, 250);
+        cardOpt.Controls.Add(MakeLbl("Tick (ms):", 14, 94, 62));
+        _numUpTick = MakeNum(78, 92, 68, 50, 5000, 250);
+        cardOpt.Controls.Add(MakeLbl("Delay click (ms):", 164, 94, 102));
+        _numUpClick = MakeNum(268, 92, 68, 30, 3000, 180);
+        cardOpt.Controls.Add(MakeLbl("Chờ kết quả (ms):", 354, 94, 114));
+        _numUpWait = MakeNum(470, 92, 76, 300, 10000, 1800);
 
-        cardTop.Controls.Add(MakeLabel("Delay click (ms):", 170, 92, 104));
-        _numUpClick = MakeNum(278, 89, 72, 30, 3000, 180);
-
-        cardTop.Controls.Add(MakeLabel("Chờ kết quả (ms):", 372, 92, 114));
-        _numUpWait = MakeNum(490, 89, 80, 300, 10000, 1800);
-
-        cardTop.Controls.AddRange(new Control[]
+        cardOpt.Controls.AddRange(new Control[]
         {
-            _btnToggleUpgrade, _numTargetLvl, _chkFastSpace,
-            _chkProtectBp, _numProtectFrom, _chkAutoBuy, _chkSaveSs,
+            _numTargetLvl, _chkFastSpace, _chkAutoBuy,
+            _chkProtectBp, _numProtectFrom, _chkSaveSs,
             _numUpTick, _numUpClick, _numUpWait
         });
-        page.Controls.Add(cardTop);
+        p.Controls.Add(cardOpt);
 
-        // Per-level rules (+1 .. +9)
-        var cardTbl = MakeCard(8, 144, 700, 294);
-        cardTbl.Controls.Add(MakeMuted("THIẾT LẬP PHÔI THEO TỪNG MỨC THẺ (+1 → +9)", 12, 8, 360));
+        // DataGridView for +1..+9 Rules
+        var cardTbl = new RoundedCard { Location = new Point(0, 188), Size = new Size(w, 304) };
+        cardTbl.Controls.Add(MakeSectionTitle("BẢNG PHÔI THEO MỨC THẺ (+1 → +9)", 14, 10));
 
-        cardTbl.Controls.Add(MakeLabel("Mức thẻ", 20, 32, 90));
-        cardTbl.Controls.Add(MakeLabel("OVR Min", 140, 32, 80));
-        cardTbl.Controls.Add(MakeLabel("OVR Max", 260, 32, 80));
-        cardTbl.Controls.Add(MakeLabel("Số phôi / lần", 380, 32, 100));
-
-        for (int lvl = 1; lvl <= 9; lvl++)
+        _dgvRules = new DataGridView
         {
-            int y = 56 + (lvl - 1) * 26;
-            cardTbl.Controls.Add(new Label
-            {
-                Location = new Point(20, y + 2),
-                Size = new Size(90, 20),
-                Text = $"+{lvl} → +{lvl + 1}",
-                ForeColor = TextMain,
-                Font = new Font("Consolas", 9.5f, FontStyle.Bold)
-            });
+            Location = new Point(14, 34),
+            Size = new Size(w - 28, 256),
+            BackgroundColor = UiTheme.BgInput,
+            BorderStyle = BorderStyle.None,
+            GridColor = UiTheme.BorderSubtle,
+            RowHeadersVisible = false,
+            AllowUserToAddRows = false,
+            AllowUserToDeleteRows = false,
+            AllowUserToResizeRows = false,
+            SelectionMode = DataGridViewSelectionMode.CellSelect,
+            EnableHeadersVisualStyles = false,
+            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+            RowTemplate = { Height = 25 }
+        };
+        _dgvRules.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
+        {
+            BackColor = Color.FromArgb(30, 38, 56),
+            ForeColor = UiTheme.TextSecondary,
+            Font = new Font("Segoe UI Semibold", 8.8f),
+            Alignment = DataGridViewContentAlignment.MiddleCenter
+        };
+        _dgvRules.DefaultCellStyle = new DataGridViewCellStyle
+        {
+            BackColor = UiTheme.BgInput,
+            ForeColor = UiTheme.TextPrimary,
+            SelectionBackColor = Color.FromArgb(37, 56, 92),
+            SelectionForeColor = Color.White,
+            Font = new Font("Consolas", 9.3f),
+            Alignment = DataGridViewContentAlignment.MiddleCenter
+        };
+        _dgvRules.ColumnHeadersHeight = 28;
+        _dgvRules.Columns.Add(new DataGridViewTextBoxColumn { Name = "Level", HeaderText = "Mức thẻ", ReadOnly = true });
+        _dgvRules.Columns.Add(new DataGridViewTextBoxColumn { Name = "OvrMin", HeaderText = "OVR Min" });
+        _dgvRules.Columns.Add(new DataGridViewTextBoxColumn { Name = "OvrMax", HeaderText = "OVR Max" });
+        _dgvRules.Columns.Add(new DataGridViewTextBoxColumn { Name = "Count", HeaderText = "Số phôi (1-5)" });
 
-            var nMin = MakeNum(140, y, 76, 50, 140, 100 + lvl);
-            var nMax = MakeNum(260, y, 76, 50, 140, 104 + lvl);
-            var nCnt = MakeNum(380, y, 66, 1, 5, 5);
-            _ruleInputs[lvl] = (nMin, nMax, nCnt);
-            cardTbl.Controls.AddRange(new Control[] { nMin, nMax, nCnt });
-        }
-        page.Controls.Add(cardTbl);
+        cardTbl.Controls.Add(_dgvRules);
+        p.Controls.Add(cardTbl);
     }
 
-    // ==================== TAB 3: FODDER ====================
-    private void BuildFodderTab(TabPage page)
+    // ==================== PAGE 1: AUTO MUA PHÔI ====================
+    private void BuildFodderPage(Panel p)
     {
-        var card = MakeCard(8, 8, 700, 260);
-        _btnToggleFodder = MakeBtn("BẬT AUTO MUA PHÔI (F9)", 12, 12, 224, 36, AccentPurple, TextMain);
-        _btnToggleFodder.Font = new Font("Segoe UI Bold", 9.2f, FontStyle.Bold);
+        int w = p.Width;
+        p.Controls.Add(MakePageHeader("Auto Mua Phôi Thị Trường", "Lọc OVR, kiểm tra giá trần qua Tesseract55, tự dừng khi kho đầy"));
+
+        _btnToggleFodder = new RoundedButton
+        {
+            Location = new Point(w - 208, 6),
+            Size = new Size(204, 38),
+            Text = "BẬT MUA PHÔI (F9)",
+            NormalColor = UiTheme.AccentPurple,
+            HoverColor = Color.FromArgb(156, 114, 255),
+            Font = new Font("Segoe UI Bold", 9.5f, FontStyle.Bold)
+        };
         _btnToggleFodder.Click += (_, _) => ToggleFodder();
-        card.Controls.Add(_btnToggleFodder);
+        p.Controls.Add(_btnToggleFodder);
 
-        card.Controls.Add(MakeLabel("OVR từ:", 12, 68, 120));
-        _numFodOvrMin = MakeNum(140, 65, 110, 50, 140, 105);
+        var card = new RoundedCard { Location = new Point(0, 56), Size = new Size(w, 236) };
+        card.Controls.Add(MakeSectionTitle("THÔNG SỐ LỌC & ĐẶT MUA", 14, 12));
 
-        card.Controls.Add(MakeLabel("OVR đến:", 320, 68, 120));
-        _numFodOvrMax = MakeNum(448, 65, 110, 50, 140, 108);
+        card.Controls.Add(MakeLbl("OVR tối thiểu:", 16, 48, 120));
+        _numFodOvrMin = MakeNum(142, 45, 130, 50, 140, 105);
 
-        card.Controls.Add(MakeLabel("Giá tối đa (BP):", 12, 108, 120));
-        _numFodMaxPrice = MakeNum(140, 105, 150, 0, 999_999_999_999m, 500_000_000);
+        card.Controls.Add(MakeLbl("OVR tối đa:", 320, 48, 110));
+        _numFodOvrMax = MakeNum(438, 45, 130, 50, 140, 108);
+
+        card.Controls.Add(MakeLbl("Giá trần (BP):", 16, 90, 120));
+        _numFodMaxPrice = MakeNum(142, 87, 156, 0, 999_999_999_999m, 500_000_000);
         _numFodMaxPrice.ThousandsSeparator = true;
 
-        card.Controls.Add(MakeLabel("Số phôi cần mua:", 320, 108, 120));
-        _numFodQty = MakeNum(448, 105, 110, 1, 500, 20);
+        card.Controls.Add(MakeLbl("Số lượng mua:", 320, 90, 110));
+        _numFodQty = MakeNum(438, 87, 130, 1, 500, 20);
 
-        card.Controls.Add(MakeLabel("Tick quét (ms):", 12, 148, 120));
-        _numFodTick = MakeNum(140, 145, 110, 50, 5000, 300);
+        card.Controls.Add(MakeLbl("Tick quét (ms):", 16, 132, 120));
+        _numFodTick = MakeNum(142, 129, 130, 50, 5000, 300);
 
-        card.Controls.Add(MakeLabel("Delay click (ms):", 320, 148, 120));
-        _numFodClick = MakeNum(448, 145, 110, 30, 3000, 200);
+        card.Controls.Add(MakeLbl("Delay click (ms):", 320, 132, 110));
+        _numFodClick = MakeNum(438, 129, 130, 30, 3000, 200);
 
-        card.Controls.Add(MakeLabel("Sắp xếp phôi:", 12, 188, 120));
-        _cmbFodSort = MakeCombo(140, 185, 140, new[] { "price_asc", "ovr_asc", "ovr_desc" });
+        card.Controls.Add(MakeLbl("Sắp xếp phôi:", 16, 174, 120));
+        _cmbFodSort = MakeCombo(142, 171, 150, new[] { "price_asc", "ovr_asc", "ovr_desc" });
 
-        _chkFodGlxh = new CheckBox
-        {
-            Location = new Point(320, 187),
-            Size = new Size(180, 22),
-            Text = "Chế độ GLXH",
-            ForeColor = TextMain
-        };
+        _chkFodGlxh = MakeChk("Chế độ Mua Phôi trong GLXH", 320, 173, 240);
 
         card.Controls.AddRange(new Control[]
         {
             _numFodOvrMin, _numFodOvrMax, _numFodMaxPrice, _numFodQty,
             _numFodTick, _numFodClick, _cmbFodSort, _chkFodGlxh
         });
-        page.Controls.Add(card);
+        p.Controls.Add(card);
     }
 
-    // ==================== TAB 4: COORDS & TEST ====================
-    private void BuildCoordsTab(TabPage page)
+    // ==================== PAGE 2: TỰ NHẬP PIN2 ====================
+    private void BuildPin2Page(Panel p)
     {
-        var cardTop = MakeCard(8, 8, 700, 114);
-        cardTop.Controls.Add(MakeLabel("Cửa sổ game:", 12, 14, 86));
+        int w = p.Width;
+        p.Controls.Add(MakePageHeader("Tự Nhập Mật Khẩu Cấp 2 (PIN2)", "DigitOCR 10×257 (FFZik) + ghép 1-1 Hungarian · tự scale mọi độ phân giải"));
+
+        _btnTogglePinAuto = new RoundedButton
+        {
+            Location = new Point(w - 208, 6),
+            Size = new Size(204, 38),
+            Text = "BẬT AUTO PIN2 (F6)",
+            NormalColor = UiTheme.AccentGreen,
+            HoverColor = Color.FromArgb(52, 218, 114),
+            ForeColor = Color.Black,
+            Font = new Font("Segoe UI Bold", 9.5f, FontStyle.Bold)
+        };
+        _btnTogglePinAuto.Click += (_, _) => TogglePin2Auto();
+        p.Controls.Add(_btnTogglePinAuto);
+
+        // PIN Input card
+        var cardPin = new RoundedCard { Location = new Point(0, 56), Size = new Size(w, 86) };
+        cardPin.Controls.Add(MakeSectionTitle("MÃ PIN CẤP 2 (LƯU MÃ HÓA WINDOWS DPAPI)", 14, 10));
+
+        _txtPin = new TextBox
+        {
+            Location = new Point(14, 38),
+            Size = new Size(160, 30),
+            BackColor = UiTheme.BgInput,
+            ForeColor = UiTheme.TextPrimary,
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = new Font("Consolas", 13.5f, FontStyle.Bold),
+            UseSystemPasswordChar = true,
+            MaxLength = 8
+        };
+        _txtPin.KeyPress += (_, e) => { if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar)) e.Handled = true; };
+
+        _btnShowPin = new RoundedButton
+        {
+            Location = new Point(182, 38),
+            Size = new Size(56, 30),
+            Text = "Hiện",
+            NormalColor = UiTheme.BtnNeutral,
+            HoverColor = Color.FromArgb(58, 70, 96)
+        };
+        _btnShowPin.Click += (_, _) =>
+        {
+            _txtPin.UseSystemPasswordChar = !_txtPin.UseSystemPasswordChar;
+            _btnShowPin.Text = _txtPin.UseSystemPasswordChar ? "Hiện" : "Ẩn";
+        };
+
+        _chkRememberPin = MakeChk("Nhớ PIN2", 248, 42, 92);
+
+        _btnPinNow = new RoundedButton
+        {
+            Location = new Point(352, 37),
+            Size = new Size(134, 32),
+            Text = "NHẬP NGAY (F7)",
+            NormalColor = UiTheme.AccentBlue,
+            HoverColor = Color.FromArgb(77, 146, 255)
+        };
+        _btnPinNow.Click += (_, _) => TriggerPin2Once();
+
+        var btnTestPin = new RoundedButton
+        {
+            Location = new Point(494, 37),
+            Size = new Size(116, 32),
+            Text = "TEST OCR",
+            NormalColor = UiTheme.BtnNeutral,
+            HoverColor = Color.FromArgb(58, 70, 96)
+        };
+        btnTestPin.Click += (_, _) => RunTestPin2Ocr();
+
+        cardPin.Controls.AddRange(new Control[] { _txtPin, _btnShowPin, _chkRememberPin, _btnPinNow, btnTestPin });
+        p.Controls.Add(cardPin);
+
+        // Live Preview card
+        var cardPrev = new RoundedCard { Location = new Point(0, 152), Size = new Size(w, 186) };
+        cardPrev.Controls.Add(MakeSectionTitle("XEM TRƯỚC OCR BÀN PHÍM 2×5", 14, 10));
+        _picPreview = new PictureBox
+        {
+            Location = new Point(14, 32),
+            Size = new Size(w - 28, 122),
+            BackColor = UiTheme.BgInput,
+            SizeMode = PictureBoxSizeMode.Zoom
+        };
+        _lblOcrStatus = new Label
+        {
+            Location = new Point(14, 160),
+            Size = new Size(w - 28, 18),
+            Text = "OCR: Chưa chụp — nhấn TEST OCR hoặc Bật Auto PIN2 (F6)",
+            ForeColor = UiTheme.TextSecondary,
+            Font = new Font("Consolas", 8.5f)
+        };
+        cardPrev.Controls.AddRange(new Control[] { _picPreview, _lblOcrStatus });
+        p.Controls.Add(cardPrev);
+
+        // PIN2 Tuning card
+        var cardSet = new RoundedCard { Location = new Point(0, 348), Size = new Size(w, 144) };
+        cardSet.Controls.Add(MakeSectionTitle("TÙY CHỈNH PIN2", 14, 10));
+
+        cardSet.Controls.Add(MakeLbl("Kiểu Click:", 14, 38, 72));
+        _cmbClickMode = MakeCombo(90, 35, 174, new[] { "PostMessage (Nofocus)", "SendInput (Chuột thật)" });
+
+        cardSet.Controls.Add(MakeLbl("Kiểu Chụp:", 280, 38, 72));
+        _cmbPinCapture = MakeCombo(356, 35, 134, new[] { "Tự động", "PrintWindow", "Window BitBlt", "Desktop BitBlt" });
+
+        _chkBoxCenter = MakeChk("Tâm số OCR", 502, 37, 112);
+
+        cardSet.Controls.Add(MakeLbl("Delay số (ms):", 14, 74, 96));
+        _numPinDelay = MakeNum(114, 71, 64, 50, 2000, 160);
+
+        cardSet.Controls.Add(MakeLbl("Giữ (ms):", 196, 74, 62));
+        _numPinHold = MakeNum(262, 71, 58, 10, 500, 40);
+
+        cardSet.Controls.Add(MakeLbl("Thử tối đa:", 338, 74, 74));
+        _numPinRetry = MakeNum(416, 71, 54, 1, 5, 1);
+
+        cardSet.Controls.Add(MakeLbl("Lệch ROI X:", 14, 108, 80));
+        _numPinOffX = MakeNum(98, 105, 62, -200, 200, 0);
+
+        cardSet.Controls.Add(MakeLbl("Lệch ROI Y:", 178, 108, 80));
+        _numPinOffY = MakeNum(262, 105, 62, -200, 200, 0);
+
+        cardSet.Controls.AddRange(new Control[]
+        {
+            _cmbClickMode, _cmbPinCapture, _chkBoxCenter,
+            _numPinDelay, _numPinHold, _numPinRetry, _numPinOffX, _numPinOffY
+        });
+        p.Controls.Add(cardSet);
+    }
+
+    // ==================== PAGE 3: CÀI ĐẶT & TỌA ĐỘ ====================
+    private void BuildSettingsPage(Panel p)
+    {
+        int w = p.Width;
+        p.Controls.Add(MakePageHeader("Cài Đặt Chung & Tọa Độ", "Chế độ Nofocus không chiếm chuột, nhịp người (Jitter) và căn tọa độ game"));
+
+        var cardTop = new RoundedCard { Location = new Point(0, 56), Size = new Size(w, 136) };
+        cardTop.Controls.Add(MakeSectionTitle("CẤU HÌNH KẾT NỐI & CHỐNG CHIẾM CHUỘT", 14, 10));
+
+        cardTop.Controls.Add(MakeLbl("Cửa sổ game:", 14, 38, 88));
         _txtWinTitle = new TextBox
         {
-            Location = new Point(100, 11),
-            Size = new Size(110, 24),
-            BackColor = InputBg,
-            ForeColor = TextMain,
+            Location = new Point(106, 35),
+            Size = new Size(116, 24),
+            BackColor = UiTheme.BgInput,
+            ForeColor = UiTheme.TextPrimary,
             BorderStyle = BorderStyle.FixedSingle
         };
 
-        cardTop.Controls.Add(MakeLabel("Scale:", 220, 14, 42));
-        _cmbScale = MakeCombo(264, 11, 96, new[] { "Scale_100", "Scale_125", "Scale_150" });
+        cardTop.Controls.Add(MakeLbl("Scale:", 234, 38, 42));
+        _cmbScale = MakeCombo(278, 35, 96, new[] { "Scale_100", "Scale_125", "Scale_150" });
 
-        cardTop.Controls.Add(MakeLabel("Capture:", 370, 14, 56));
-        _cmbCapMethod = MakeCombo(428, 11, 108, new[] { "print_window", "bitblt" });
+        cardTop.Controls.Add(MakeLbl("Chụp:", 386, 38, 42));
+        _cmbCapMethod = MakeCombo(430, 35, 114, new[] { "print_window", "bitblt" });
 
-        cardTop.Controls.Add(MakeLabel("Thư mục AutoMua:", 12, 48, 114));
+        cardTop.Controls.Add(MakeLbl("Thư mục AutoMua:", 14, 70, 114));
         _txtAutoMuaRoot = new TextBox
         {
-            Location = new Point(128, 45),
-            Size = new Size(280, 24),
-            BackColor = InputBg,
-            ForeColor = TextMain,
+            Location = new Point(132, 67),
+            Size = new Size(210, 24),
+            BackColor = UiTheme.BgInput,
+            ForeColor = UiTheme.TextPrimary,
             BorderStyle = BorderStyle.FixedSingle
         };
 
-        var btnPick = MakeBtn("Pick Tọa Độ + RGB (3s)", 542, 10, 148, 28, AccentAmber, Color.Black);
+        var btnPick = new RoundedButton
+        {
+            Location = new Point(352, 65),
+            Size = new Size(134, 28),
+            Text = "Pick Tọa Độ (3s)",
+            NormalColor = UiTheme.AccentAmber,
+            HoverColor = Color.FromArgb(251, 180, 36),
+            ForeColor = Color.Black,
+            Font = new Font("Segoe UI Semibold", 8.5f)
+        };
         btnPick.Click += (_, _) => PickCursor3s();
 
-        var btnTestCap = MakeBtn("Test Chụp", 418, 44, 82, 26, Color.FromArgb(51, 65, 85), TextMain);
-        btnTestCap.Click += (_, _) => TestCapture();
-
-        var btnTestLvl = MakeBtn("Test Mức Thẻ", 506, 44, 92, 26, Color.FromArgb(51, 65, 85), TextMain);
-        btnTestLvl.Click += (_, _) => TestLevelDetect();
-
-        var btnTestPrice = MakeBtn("Test OCR Giá", 604, 44, 86, 26, Color.FromArgb(51, 65, 85), TextMain);
-        btnTestPrice.Click += (_, _) => TestOcrPrice();
-
-        _chkNofocusInput = new CheckBox
+        var btnTestCap = new RoundedButton
         {
-            Location = new Point(12, 82),
-            Size = new Size(340, 22),
-            Text = "Nofocus — Ấn trực tiếp trong game (không chiếm chuột)",
-            ForeColor = AccentGreen
+            Location = new Point(494, 65),
+            Size = new Size(116, 28),
+            Text = "Test Chụp/OCR",
+            NormalColor = UiTheme.BtnNeutral,
+            HoverColor = Color.FromArgb(58, 70, 96),
+            Font = new Font("Segoe UI Semibold", 8.5f)
         };
-        _chkHumanJitter = new CheckBox
-        {
-            Location = new Point(370, 82),
-            Size = new Size(310, 22),
-            Text = "Giả lập nhịp người (Jitter ±3px / ±25% + nghỉ ngắn)",
-            ForeColor = TextMain
-        };
+        btnTestCap.Click += (_, _) => { TestCapture(); TestLevelDetect(); TestOcrPrice(); };
+
+        _chkNofocusInput = MakeChk("Nofocus — Ấn trực tiếp trong game (không chiếm chuột)", 14, 104, 338);
+        _chkNofocusInput.ForeColor = UiTheme.AccentGreen;
+        _chkHumanJitter = MakeChk("Jitter nhịp người (±3px / ±25% + nghỉ)", 360, 104, 256);
 
         cardTop.Controls.AddRange(new Control[]
         {
             _txtWinTitle, _cmbScale, _cmbCapMethod, _txtAutoMuaRoot,
-            btnPick, btnTestCap, btnTestLvl, btnTestPrice,
-            _chkNofocusInput, _chkHumanJitter
+            btnPick, btnTestCap, _chkNofocusInput, _chkHumanJitter
         });
-        page.Controls.Add(cardTop);
+        p.Controls.Add(cardTop);
 
-        var cardJson = MakeCard(8, 130, 700, 308);
-        cardJson.Controls.Add(MakeMuted("TỌA ĐỘ & ROI (JSON — chỉnh sửa trực tiếp rồi bấm 'Lưu Config')", 12, 8, 520));
+        var cardJson = new RoundedCard { Location = new Point(0, 202), Size = new Size(w, 290) };
+        cardJson.Controls.Add(MakeSectionTitle("JSON TỌA ĐỘ & ROI (SỬA XONG BẤM 'LƯU' BÊN TRÁI)", 14, 10));
         _txtCoordsJson = new TextBox
         {
-            Location = new Point(12, 28),
-            Size = new Size(676, 270),
+            Location = new Point(14, 34),
+            Size = new Size(w - 28, 244),
             Multiline = true,
             ScrollBars = ScrollBars.Both,
             WordWrap = false,
-            BackColor = InputBg,
+            BackColor = UiTheme.BgInput,
             ForeColor = Color.FromArgb(203, 213, 225),
-            BorderStyle = BorderStyle.FixedSingle,
-            Font = new Font("Consolas", 8.8f)
+            BorderStyle = BorderStyle.None,
+            Font = new Font("Consolas", 8.7f)
         };
         cardJson.Controls.Add(_txtCoordsJson);
-        page.Controls.Add(cardJson);
+        p.Controls.Add(cardJson);
     }
 
     // ==================== CONFIG SYNC ====================
     private void LoadConfigToUi()
     {
-        // PIN2
         _txtPin.Text = _cfg.GetSavedPin();
         _chkRememberPin.Checked = _cfg.Pin2.RememberPin;
         _cmbClickMode.SelectedIndex = Math.Clamp((int)_cfg.Pin2.ClickMode, 0, 1);
@@ -577,7 +774,6 @@ internal sealed class MainForm : Form
         _numPinOffX.Value = Math.Clamp(_cfg.Pin2.RoiOffsetX, -200, 200);
         _numPinOffY.Value = Math.Clamp(_cfg.Pin2.RoiOffsetY, -200, 200);
 
-        // Upgrade
         _numTargetLvl.Value = Math.Clamp(_cfg.Upgrade.TargetLevel, 2, 12);
         _chkFastSpace.Checked = _cfg.Upgrade.FastUpgradeSpace;
         _chkAutoBuy.Checked = _cfg.Upgrade.AutoBuyFodder;
@@ -587,15 +783,14 @@ internal sealed class MainForm : Form
         _numUpTick.Value = Math.Clamp(_cfg.Upgrade.TickMs, 50, 5000);
         _numUpClick.Value = Math.Clamp(_cfg.Upgrade.ClickDelayMs, 30, 3000);
         _numUpWait.Value = Math.Clamp(_cfg.Upgrade.ResultWaitMs, 300, 10000);
-        foreach (var (lvl, ctrls) in _ruleInputs)
+
+        _dgvRules.Rows.Clear();
+        for (int lvl = 1; lvl <= 9; lvl++)
         {
             var r = _cfg.GetRule(lvl);
-            ctrls.min.Value = Math.Clamp(r.OvrMin, 50, 140);
-            ctrls.max.Value = Math.Clamp(r.OvrMax, 50, 140);
-            ctrls.cnt.Value = Math.Clamp(r.FodderCount, 1, 5);
+            _dgvRules.Rows.Add($"+{lvl} → +{lvl + 1}", r.OvrMin, r.OvrMax, r.FodderCount);
         }
 
-        // Fodder
         _numFodOvrMin.Value = Math.Clamp(_cfg.Fodder.OvrMin, 50, 140);
         _numFodOvrMax.Value = Math.Clamp(_cfg.Fodder.OvrMax, 50, 140);
         _numFodMaxPrice.Value = Math.Clamp(_cfg.Fodder.MaxPriceBp, 0, 999_999_999_999L);
@@ -606,7 +801,6 @@ internal sealed class MainForm : Form
         _cmbFodSort.SelectedIndex = sortIdx >= 0 ? sortIdx : 0;
         _chkFodGlxh.Checked = _cfg.Fodder.GlxhMode;
 
-        // Coords
         _txtWinTitle.Text = _cfg.Coords.WindowTitleSubstr;
         _txtAutoMuaRoot.Text = _cfg.Coords.AutoMuaRoot;
         int scIdx = _cmbScale.Items.IndexOf(_cfg.Coords.Scale);
@@ -618,10 +812,23 @@ internal sealed class MainForm : Form
         _txtCoordsJson.Text = JsonSerializer.Serialize(_cfg.Coords, new JsonSerializerOptions { WriteIndented = true });
     }
 
+    private void ResetDefaults()
+    {
+        var def = new AppConfig();
+        _cfg.Upgrade = def.Upgrade;
+        _cfg.Fodder = def.Fodder;
+        _cfg.Coords = def.Coords;
+        LoadConfigToUi();
+        _cfg.Save();
+        Log("Đã khôi phục cấu hình mặc định.");
+    }
+
     private bool SaveFromUi()
     {
         try
         {
+            _dgvRules.EndEdit();
+
             _cfg.Pin2.RememberPin = _chkRememberPin.Checked;
             _cfg.SetSavedPin(_txtPin.Text.Trim());
             _cfg.Pin2.ClickMode = (ClickMode)_cmbClickMode.SelectedIndex;
@@ -642,14 +849,17 @@ internal sealed class MainForm : Form
             _cfg.Upgrade.TickMs = (int)_numUpTick.Value;
             _cfg.Upgrade.ClickDelayMs = (int)_numUpClick.Value;
             _cfg.Upgrade.ResultWaitMs = (int)_numUpWait.Value;
-            _cfg.Upgrade.LevelRules = _ruleInputs.OrderBy(k => k.Key)
-                .Select(kv => new LevelRule
-                {
-                    Level = kv.Key,
-                    OvrMin = (int)kv.Value.min.Value,
-                    OvrMax = (int)kv.Value.max.Value,
-                    FodderCount = (int)kv.Value.cnt.Value
-                }).ToList();
+
+            var rules = new List<LevelRule>(9);
+            for (int i = 0; i < _dgvRules.Rows.Count && i < 9; i++)
+            {
+                var row = _dgvRules.Rows[i];
+                int ovrMin = int.TryParse(row.Cells[1].Value?.ToString(), out int v1) ? Math.Clamp(v1, 50, 140) : 101 + i;
+                int ovrMax = int.TryParse(row.Cells[2].Value?.ToString(), out int v2) ? Math.Clamp(v2, 50, 140) : 105 + i;
+                int cnt = int.TryParse(row.Cells[3].Value?.ToString(), out int v3) ? Math.Clamp(v3, 1, 5) : 5;
+                rules.Add(new LevelRule { Level = i + 1, OvrMin = ovrMin, OvrMax = ovrMax, FodderCount = cnt });
+            }
+            if (rules.Count == 9) _cfg.Upgrade.LevelRules = rules;
 
             _cfg.Fodder.OvrMin = (int)_numFodOvrMin.Value;
             _cfg.Fodder.OvrMax = (int)_numFodOvrMax.Value;
@@ -661,8 +871,7 @@ internal sealed class MainForm : Form
             _cfg.Fodder.GlxhMode = _chkFodGlxh.Checked;
 
             var parsedCoords = JsonSerializer.Deserialize<CoordsConfig>(_txtCoordsJson.Text);
-            if (parsedCoords != null)
-                _cfg.Coords = parsedCoords;
+            if (parsedCoords != null) _cfg.Coords = parsedCoords;
 
             _cfg.Coords.WindowTitleSubstr = _txtWinTitle.Text.Trim();
             _cfg.Coords.AutoMuaRoot = _txtAutoMuaRoot.Text.Trim();
@@ -688,33 +897,27 @@ internal sealed class MainForm : Form
         }
     }
 
-    // ==================== PIN2 ACTIONS ====================
+    // ==================== ENGINE TRIGGERS ====================
     private void TogglePin2Auto()
     {
-        if (_pinAutoRunning)
-        {
-            StopPin2Auto();
-            return;
-        }
+        if (_pinAutoRunning) { StopPin2Auto(); return; }
         string pin = _txtPin.Text.Trim();
-        if (pin.Length < 4 || !pin.All(char.IsDigit))
-        {
-            Log("[PIN2] Nhập mã PIN2 hợp lệ (tối thiểu 4 số) trước khi bật.");
-            return;
-        }
+        if (pin.Length < 4 || !pin.All(char.IsDigit)) { Log("[PIN2] Nhập mã PIN2 hợp lệ (>= 4 số) trước khi bật."); return; }
         if (!SaveFromUi()) return;
 
         _pinAutoRunning = true;
-        _btnTogglePinAuto.Text = "TẮT TỰ ĐỘNG PIN2 (F6)";
-        _btnTogglePinAuto.BackColor = AccentRed;
-        _btnTogglePinAuto.ForeColor = TextMain;
-        SetEngineStatus("PIN2 Auto: Đang theo dõi bàn phím...", AccentGreen);
+        _btnTogglePinAuto.Text = "TẮT AUTO PIN2 (F6)";
+        _btnTogglePinAuto.NormalColor = UiTheme.AccentRed;
+        _btnTogglePinAuto.HoverColor = Color.FromArgb(248, 92, 92);
+        _btnTogglePinAuto.ForeColor = Color.White;
+        _btnTogglePinAuto.Invalidate();
+        SetEngineStatus("PIN2: Đang theo dõi", UiTheme.AccentGreen);
 
         _pinAutoCts?.Cancel();
         _pinAutoCts = new CancellationTokenSource();
         CancellationToken ct = _pinAutoCts.Token;
 
-        Log("[PIN2] Đã BẬT tự động theo dõi màn hình mã cấp 2.");
+        Log("[PIN2] Đã BẬT tự động theo dõi bàn phím mã cấp 2.");
         Task.Run(() => Pin2WatchLoop(ct), ct);
     }
 
@@ -725,11 +928,13 @@ internal sealed class MainForm : Form
         _pinAutoCts = null;
         UiInvoke(() =>
         {
-            _btnTogglePinAuto.Text = "BẬT TỰ ĐỘNG PIN2 (F6)";
-            _btnTogglePinAuto.BackColor = AccentGreen;
+            _btnTogglePinAuto.Text = "BẬT AUTO PIN2 (F6)";
+            _btnTogglePinAuto.NormalColor = UiTheme.AccentGreen;
+            _btnTogglePinAuto.HoverColor = Color.FromArgb(52, 218, 114);
             _btnTogglePinAuto.ForeColor = Color.Black;
+            _btnTogglePinAuto.Invalidate();
             if (!_upgradeRunning && !_fodderRunning)
-                SetEngineStatus("Trạng thái: Chờ lệnh", TextMuted);
+                SetEngineStatus("Trạng thái: Sẵn sàng", UiTheme.TextSecondary);
         });
         Log("[PIN2] Đã TẮT theo dõi tự động.");
     }
@@ -738,11 +943,7 @@ internal sealed class MainForm : Form
     {
         if (_pinBusy) { Log("[PIN2] Đang nhập PIN2..."); return; }
         string pin = _txtPin.Text.Trim();
-        if (pin.Length < 4 || !pin.All(char.IsDigit))
-        {
-            Log("[PIN2] Nhập mã PIN2 hợp lệ (tối thiểu 4 số).");
-            return;
-        }
+        if (pin.Length < 4 || !pin.All(char.IsDigit)) { Log("[PIN2] Nhập mã PIN2 hợp lệ (>= 4 số)."); return; }
         if (!SaveFromUi()) return;
 
         _pinOnceCts?.Cancel();
@@ -767,11 +968,8 @@ internal sealed class MainForm : Form
     {
         if (!SaveFromUi()) return;
         GameWindowInfo? game = GameWindow.Find(_cfg.Coords.WindowTitleSubstr);
-        if (game == null || game.Value.IsMinimized)
-        {
-            Log("[PIN2] Chưa thấy cửa sổ FC Online đang mở để Test OCR.");
-            return;
-        }
+        if (game == null || game.Value.IsMinimized) { Log("[PIN2] Chưa thấy FC Online đang mở để Test OCR."); return; }
+
         using Bitmap? roi = Pin2Engine.CaptureKeypadRoi(game.Value, _cfg.Pin2, out Rectangle rect, out string method);
         if (roi == null) { Log("[PIN2] Không chụp được vùng bàn phím."); return; }
 
@@ -785,8 +983,7 @@ internal sealed class MainForm : Form
 
     private void Pin2WatchLoop(CancellationToken ct)
     {
-        int stable = 0;
-        int attempts = 0;
+        int stable = 0, attempts = 0;
         bool waitGone = false;
         long cooldownUntil = 0;
 
@@ -798,11 +995,7 @@ internal sealed class MainForm : Form
                 if (ct.IsCancellationRequested || _pinBusy) continue;
 
                 GameWindowInfo? game = GameWindow.Find(_cfg.Coords.WindowTitleSubstr);
-                if (game == null || game.Value.IsMinimized)
-                {
-                    stable = 0; waitGone = false; attempts = 0;
-                    continue;
-                }
+                if (game == null || game.Value.IsMinimized) { stable = 0; waitGone = false; attempts = 0; continue; }
 
                 using Bitmap? roi = Pin2Engine.CaptureKeypadRoi(game.Value, _cfg.Pin2, out _, out _);
                 if (roi == null) { stable = 0; continue; }
@@ -811,12 +1004,7 @@ internal sealed class MainForm : Form
                 if (!ocr.IsValidKeypad)
                 {
                     stable = 0;
-                    if (waitGone)
-                    {
-                        waitGone = false;
-                        attempts = 0;
-                        Log("[PIN2] Bàn phím đã đóng (xác thực OK). Sẵn sàng lần sau.");
-                    }
+                    if (waitGone) { waitGone = false; attempts = 0; Log("[PIN2] Bàn phím đã đóng (xác thực OK)."); }
                     continue;
                 }
 
@@ -825,7 +1013,7 @@ internal sealed class MainForm : Form
 
                 if (waitGone && attempts >= _cfg.Pin2.MaxConsecutiveAttempts)
                 {
-                    Log($"[PIN2] Bàn phím vẫn hiện sau {attempts} lần thử — tự TẮT để tránh khóa acc!");
+                    Log($"[PIN2] Bàn phím vẫn hiện sau {attempts} lần — tự TẮT để tránh khóa acc!");
                     StopPin2Auto();
                     return;
                 }
@@ -839,7 +1027,7 @@ internal sealed class MainForm : Form
                 try
                 {
                     attempts++;
-                    Log($"[PIN2] Phát hiện bàn phím! Đang tự nhập (lần {attempts}/{_cfg.Pin2.MaxConsecutiveAttempts})...");
+                    Log($"[PIN2] Phát hiện bàn phím! Tự nhập lần {attempts}/{_cfg.Pin2.MaxConsecutiveAttempts}...");
                     var (ok, msg) = Pin2Engine.EnterPinSequence(pin, _cfg, ct, Log, UpdatePinPreview);
                     Log(ok ? $"[PIN2 OK] {msg}" : $"[PIN2 LỖI] {msg}");
                     waitGone = true;
@@ -853,25 +1041,17 @@ internal sealed class MainForm : Form
         }
     }
 
-    // ==================== UPGRADE & FODDER ACTIONS ====================
     private void ToggleUpgrade()
     {
-        if (_upgradeRunning)
-        {
-            _upgradeCts?.Cancel();
-            Log("[NângCấp] Đang gửi lệnh dừng...");
-            return;
-        }
-        if (_fodderRunning)
-        {
-            Log("[NângCấp] Đang chạy Auto Mua Phôi — dừng trước khi chạy Nâng Cấp.");
-            return;
-        }
+        if (_upgradeRunning) { _upgradeCts?.Cancel(); Log("[NângCấp] Đang dừng..."); return; }
+        if (_fodderRunning) { Log("[NângCấp] Đang chạy Mua Phôi — dừng trước."); return; }
         if (!SaveFromUi()) return;
 
         _upgradeRunning = true;
-        _btnToggleUpgrade.Text = "TẮT AUTO NÂNG CẤP (F8)";
-        _btnToggleUpgrade.BackColor = AccentRed;
+        _btnToggleUpgrade.Text = "TẮT NÂNG CẤP (F8)";
+        _btnToggleUpgrade.NormalColor = UiTheme.AccentRed;
+        _btnToggleUpgrade.HoverColor = Color.FromArgb(248, 92, 92);
+        _btnToggleUpgrade.Invalidate();
 
         _upgradeCts?.Cancel();
         _upgradeCts = new CancellationTokenSource();
@@ -879,11 +1059,7 @@ internal sealed class MainForm : Form
 
         Task.Run(() =>
         {
-            try
-            {
-                AutoEngines.RunUpgradeLoop(_cfg, _vis, ct, Log,
-                    s => SetEngineStatus(s, AccentBlue));
-            }
+            try { AutoEngines.RunUpgradeLoop(_cfg, _vis, ct, Log, s => SetEngineStatus(s, UiTheme.AccentBlue)); }
             catch (OperationCanceledException) { }
             catch (Exception ex) { Log($"[NângCấp ERR] {ex.Message}"); }
             finally
@@ -891,10 +1067,12 @@ internal sealed class MainForm : Form
                 _upgradeRunning = false;
                 UiInvoke(() =>
                 {
-                    _btnToggleUpgrade.Text = "BẬT AUTO NÂNG CẤP (F8)";
-                    _btnToggleUpgrade.BackColor = AccentBlue;
-                    SetEngineStatus(_pinAutoRunning ? "PIN2 Auto: Đang theo dõi..." : "Trạng thái: Đã dừng",
-                        _pinAutoRunning ? AccentGreen : TextMuted);
+                    _btnToggleUpgrade.Text = "BẬT NÂNG CẤP (F8)";
+                    _btnToggleUpgrade.NormalColor = UiTheme.AccentBlue;
+                    _btnToggleUpgrade.HoverColor = Color.FromArgb(77, 146, 255);
+                    _btnToggleUpgrade.Invalidate();
+                    SetEngineStatus(_pinAutoRunning ? "PIN2: Đang theo dõi" : "Trạng thái: Đã dừng",
+                        _pinAutoRunning ? UiTheme.AccentGreen : UiTheme.TextSecondary);
                 });
             }
         }, ct);
@@ -902,22 +1080,15 @@ internal sealed class MainForm : Form
 
     private void ToggleFodder()
     {
-        if (_fodderRunning)
-        {
-            _fodderCts?.Cancel();
-            Log("[MuaPhôi] Đang gửi lệnh dừng...");
-            return;
-        }
-        if (_upgradeRunning)
-        {
-            Log("[MuaPhôi] Đang chạy Auto Nâng Cấp — dừng trước khi chạy Mua Phôi.");
-            return;
-        }
+        if (_fodderRunning) { _fodderCts?.Cancel(); Log("[MuaPhôi] Đang dừng..."); return; }
+        if (_upgradeRunning) { Log("[MuaPhôi] Đang chạy Nâng Cấp — dừng trước."); return; }
         if (!SaveFromUi()) return;
 
         _fodderRunning = true;
-        _btnToggleFodder.Text = "TẮT AUTO MUA PHÔI (F9)";
-        _btnToggleFodder.BackColor = AccentRed;
+        _btnToggleFodder.Text = "TẮT MUA PHÔI (F9)";
+        _btnToggleFodder.NormalColor = UiTheme.AccentRed;
+        _btnToggleFodder.HoverColor = Color.FromArgb(248, 92, 92);
+        _btnToggleFodder.Invalidate();
 
         _fodderCts?.Cancel();
         _fodderCts = new CancellationTokenSource();
@@ -925,11 +1096,7 @@ internal sealed class MainForm : Form
 
         Task.Run(() =>
         {
-            try
-            {
-                AutoEngines.RunFodderBuyerSync(_cfg, _vis, ct, Log,
-                    s => SetEngineStatus(s, AccentAmber));
-            }
+            try { AutoEngines.RunFodderBuyerSync(_cfg, _vis, ct, Log, s => SetEngineStatus(s, UiTheme.AccentPurple)); }
             catch (OperationCanceledException) { }
             catch (Exception ex) { Log($"[MuaPhôi ERR] {ex.Message}"); }
             finally
@@ -937,10 +1104,12 @@ internal sealed class MainForm : Form
                 _fodderRunning = false;
                 UiInvoke(() =>
                 {
-                    _btnToggleFodder.Text = "BẬT AUTO MUA PHÔI (F9)";
-                    _btnToggleFodder.BackColor = AccentPurple;
-                    SetEngineStatus(_pinAutoRunning ? "PIN2 Auto: Đang theo dõi..." : "Trạng thái: Đã dừng",
-                        _pinAutoRunning ? AccentGreen : TextMuted);
+                    _btnToggleFodder.Text = "BẬT MUA PHÔI (F9)";
+                    _btnToggleFodder.NormalColor = UiTheme.AccentPurple;
+                    _btnToggleFodder.HoverColor = Color.FromArgb(156, 114, 255);
+                    _btnToggleFodder.Invalidate();
+                    SetEngineStatus(_pinAutoRunning ? "PIN2: Đang theo dõi" : "Trạng thái: Đã dừng",
+                        _pinAutoRunning ? UiTheme.AccentGreen : UiTheme.TextSecondary);
                 });
             }
         }, ct);
@@ -955,45 +1124,37 @@ internal sealed class MainForm : Form
         else Log("Đã gửi lệnh DỪNG TẤT CẢ.");
     }
 
-    // ==================== COORDS TEST TOOLS ====================
+    // ==================== TESTS & PICKER ====================
     private void TestCapture()
     {
         if (!SaveFromUi()) return;
         GameWindowInfo? game = GameWindow.Find(_cfg.Coords.WindowTitleSubstr);
-        if (game == null || game.Value.IsMinimized) { Log("[Test] Không tìm thấy cửa sổ game."); return; }
-
+        if (game == null || game.Value.IsMinimized) { Log("[Test] Không thấy cửa sổ game."); return; }
         using Bitmap? frame = GameWindow.CaptureFullClient(game.Value, _cfg.Coords.CaptureMethod);
         if (frame == null) { Log("[Test] Chụp ảnh thất bại."); return; }
-
         string outPath = Path.Combine(AppContext.BaseDirectory, "test_capture.png");
         frame.Save(outPath, ImageFormat.Png);
-        Log($"[Test] Chụp OK hwnd=0x{game.Value.Hwnd.ToInt64():X} size={frame.Width}x{frame.Height} → {outPath}");
+        Log($"[Test] Chụp OK size={frame.Width}×{frame.Height} → {outPath}");
     }
 
     private void TestLevelDetect()
     {
-        if (!SaveFromUi()) return;
         GameWindowInfo? game = GameWindow.Find(_cfg.Coords.WindowTitleSubstr);
-        if (game == null || game.Value.IsMinimized) { Log("[Test] Không tìm thấy cửa sổ game."); return; }
-
+        if (game == null || game.Value.IsMinimized) return;
         using Bitmap? frame = GameWindow.CaptureFullClient(game.Value, _cfg.Coords.CaptureMethod);
-        if (frame == null) { Log("[Test] Không chụp được game."); return; }
-
+        if (frame == null) return;
         var (lvl, score) = _vis.DetectCardLevel(frame, _cfg.Coords.RoiCardLevel, _cfg.Coords.Scale);
-        Log($"[Test] Nhận diện mức thẻ: +{(lvl?.ToString() ?? "None")} (score={score:F3}, ROI=[{string.Join(",", _cfg.Coords.RoiCardLevel)}])");
+        Log($"[Test] Mức thẻ: +{(lvl?.ToString() ?? "None")} (score={score:F3})");
     }
 
     private void TestOcrPrice()
     {
-        if (!SaveFromUi()) return;
         GameWindowInfo? game = GameWindow.Find(_cfg.Coords.WindowTitleSubstr);
-        if (game == null || game.Value.IsMinimized) { Log("[Test] Không tìm thấy cửa sổ game."); return; }
-
+        if (game == null || game.Value.IsMinimized) return;
         using Bitmap? frame = GameWindow.CaptureFullClient(game.Value, _cfg.Coords.CaptureMethod);
-        if (frame == null) { Log("[Test] Không chụp được game."); return; }
-
+        if (frame == null) return;
         var (val, raw) = _vis.OcrInt(frame, _cfg.Coords.RoiMarketFirstPrice);
-        Log($"[Test] OCR giá dòng 1: int={val?.ToString("N0") ?? "None"} raw='{raw}' (ROI=[{string.Join(",", _cfg.Coords.RoiMarketFirstPrice)}])");
+        Log($"[Test] OCR giá dòng 1: {val?.ToString("N0") ?? "None"} (raw='{raw}')");
     }
 
     private void PickCursor3s()
@@ -1004,45 +1165,40 @@ internal sealed class MainForm : Form
         {
             Thread.Sleep(3000);
             GameWindowInfo? game = GameWindow.Find(_cfg.Coords.WindowTitleSubstr);
-            if (game == null) { Log("[Picker] Không tìm thấy cửa sổ game."); return; }
-
+            if (game == null) { Log("[Picker] Không thấy cửa sổ game."); return; }
             Point pt = GameWindow.GetCursorClientPos(game.Value.Hwnd);
             Color rgb = Color.Black;
             using Bitmap? frame = GameWindow.CaptureFullClient(game.Value, _cfg.Coords.CaptureMethod);
             if (frame != null && pt.X >= 0 && pt.Y >= 0 && pt.X < frame.Width && pt.Y < frame.Height)
                 rgb = frame.GetPixel(pt.X, pt.Y);
-
             Log($"[Picker] Client=[{pt.X}, {pt.Y}] | RGB=[{rgb.R}, {rgb.G}, {rgb.B}]");
         });
     }
 
-    // ==================== HELPERS ====================
+    // ==================== STATUS & HELPERS ====================
     private void RefreshGameStatus()
     {
         GameWindowInfo? game = GameWindow.Find(_cfg.Coords.WindowTitleSubstr);
+        bool isAdmin = GameWindow.IsCurrentProcessAdmin();
         if (game == null)
         {
-            _lblGameStatus.Text = "● Chưa thấy FC Online (FIFAKC / fczf.exe)";
-            _lblGameStatus.ForeColor = AccentAmber;
-            _btnElevate.Visible = false;
-            return;
+            _lblGameBadge.Text = "● Chờ FC Online...";
+            _lblGameBadge.ForeColor = UiTheme.AccentAmber;
         }
-
-        bool isAdmin = GameWindow.IsCurrentProcessAdmin();
-        if (game.Value.IsMinimized)
+        else if (game.Value.IsMinimized)
         {
-            _lblGameStatus.Text = $"● FC Online đang thu nhỏ (PID {game.Value.ProcessId})";
-            _lblGameStatus.ForeColor = AccentAmber;
+            _lblGameBadge.Text = "● Game đang thu nhỏ";
+            _lblGameBadge.ForeColor = UiTheme.AccentAmber;
         }
         else if (GameWindow.LastPostBlockedByUipi && !isAdmin)
         {
-            _lblGameStatus.Text = $"▲ FC Online ({game.Value.ClientWidth}×{game.Value.ClientHeight}) — Click bị chặn UIPI, cần Admin!";
-            _lblGameStatus.ForeColor = AccentAmber;
+            _lblGameBadge.Text = "▲ Bị chặn UIPI (Admin!)";
+            _lblGameBadge.ForeColor = UiTheme.AccentRed;
         }
         else
         {
-            _lblGameStatus.Text = $"● Đã kết nối FC Online ({game.Value.ClientWidth}×{game.Value.ClientHeight}, PID {game.Value.ProcessId})";
-            _lblGameStatus.ForeColor = AccentGreen;
+            _lblGameBadge.Text = $"● FCO {game.Value.ClientWidth}×{game.Value.ClientHeight}";
+            _lblGameBadge.ForeColor = UiTheme.AccentGreen;
         }
         _btnElevate.Visible = !isAdmin;
     }
@@ -1074,14 +1230,14 @@ internal sealed class MainForm : Form
                 ? $"[{string.Join(" ", ocr.AssignedDigits.Take(5))} / {string.Join(" ", ocr.AssignedDigits.Skip(5))}]"
                 : $"({ocr.Boxes.Count} ô)";
             _lblOcrStatus.Text = $"OCR: {ocr.Reason} | T={ocr.Threshold} {mapStr}";
-            _lblOcrStatus.ForeColor = ocr.IsValidKeypad ? AccentGreen : AccentAmber;
+            _lblOcrStatus.ForeColor = ocr.IsValidKeypad ? UiTheme.AccentGreen : UiTheme.AccentAmber;
         });
     }
 
     private void SetEngineStatus(string text, Color color) => UiInvoke(() =>
     {
-        _lblEngineStatus.Text = text;
-        _lblEngineStatus.ForeColor = color;
+        _lblEngineBadge.Text = text;
+        _lblEngineBadge.ForeColor = color;
     });
 
     private void Log(string msg)
@@ -1106,38 +1262,86 @@ internal sealed class MainForm : Form
         else action();
     }
 
-    private static Panel MakeCard(int x, int y, int w, int h) =>
-        new() { Location = new Point(x, y), Size = new Size(w, h), BackColor = CardBg };
-
-    private static Label MakeMuted(string text, int x, int y, int w) => new()
+    private static Icon? LoadEmbeddedIcon(string name)
     {
-        Location = new Point(x, y), Size = new Size(w, 16), Text = text,
-        ForeColor = TextMuted, Font = new Font("Segoe UI Semibold", 8.2f)
-    };
-
-    private static Label MakeLabel(string text, int x, int y, int w) => new()
-    {
-        Location = new Point(x, y), Size = new Size(w, 20), Text = text, ForeColor = TextMuted
-    };
-
-    private static Button MakeBtn(string text, int x, int y, int w, int h, Color bg, Color fg)
-    {
-        var b = new Button
+        try
         {
-            Location = new Point(x, y), Size = new Size(w, h), Text = text,
-            BackColor = bg, ForeColor = fg, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand
-        };
-        b.FlatAppearance.BorderSize = 0;
-        return b;
+            using Stream? s = typeof(MainForm).Assembly.GetManifestResourceStream($"FcoTool.Resources.{name}");
+            return s != null ? new Icon(s) : null;
+        }
+        catch { return null; }
     }
+
+    private static Image? LoadEmbeddedPng(string name, int w, int h)
+    {
+        try
+        {
+            using Stream? s = typeof(MainForm).Assembly.GetManifestResourceStream($"FcoTool.Resources.{name}");
+            if (s == null) return null;
+            using var raw = new Bitmap(s);
+            return new Bitmap(raw, new Size(w, h));
+        }
+        catch { return null; }
+    }
+
+    private static Panel MakePageHeader(string title, string sub)
+    {
+        var pnl = new Panel { Location = new Point(0, 0), Size = new Size(416, 48), BackColor = UiTheme.BgWindow };
+        pnl.Controls.Add(new Label
+        {
+            Location = new Point(0, 2),
+            Size = new Size(416, 24),
+            Text = title,
+            ForeColor = UiTheme.TextPrimary,
+            Font = new Font("Segoe UI Bold", 13.5f, FontStyle.Bold)
+        });
+        pnl.Controls.Add(new Label
+        {
+            Location = new Point(1, 28),
+            Size = new Size(416, 16),
+            Text = sub,
+            ForeColor = UiTheme.TextSecondary,
+            Font = new Font("Segoe UI", 8.4f)
+        });
+        return pnl;
+    }
+
+    private static Label MakeSectionTitle(string text, int x, int y) => new()
+    {
+        Location = new Point(x, y),
+        Size = new Size(560, 16),
+        Text = text,
+        ForeColor = UiTheme.TextDim,
+        Font = new Font("Segoe UI Semibold", 8f)
+    };
+
+    private static Label MakeLbl(string text, int x, int y, int w) => new()
+    {
+        Location = new Point(x, y),
+        Size = new Size(w, 20),
+        Text = text,
+        ForeColor = UiTheme.TextSecondary
+    };
+
+    private static CheckBox MakeChk(string text, int x, int y, int w) => new()
+    {
+        Location = new Point(x, y),
+        Size = new Size(w, 22),
+        Text = text,
+        ForeColor = UiTheme.TextPrimary,
+        BackColor = Color.Transparent
+    };
 
     private static ComboBox MakeCombo(int x, int y, int w, string[] items)
     {
         var cb = new ComboBox
         {
-            Location = new Point(x, y), Size = new Size(w, 24),
+            Location = new Point(x, y),
+            Size = new Size(w, 24),
             DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = InputBg, ForeColor = TextMain, FlatStyle = FlatStyle.Flat
+            BackColor = UiTheme.BgInput,
+            ForeColor = UiTheme.TextPrimary,
+            FlatStyle = FlatStyle.Flat
         };
         cb.Items.AddRange(items);
         cb.SelectedIndex = 0;
@@ -1146,8 +1350,13 @@ internal sealed class MainForm : Form
 
     private static NumericUpDown MakeNum(int x, int y, int w, decimal min, decimal max, decimal val) => new()
     {
-        Location = new Point(x, y), Size = new Size(w, 24),
-        Minimum = min, Maximum = max, Value = Math.Clamp(val, min, max),
-        BackColor = InputBg, ForeColor = TextMain, BorderStyle = BorderStyle.FixedSingle
+        Location = new Point(x, y),
+        Size = new Size(w, 24),
+        Minimum = min,
+        Maximum = max,
+        Value = Math.Clamp(val, min, max),
+        BackColor = UiTheme.BgInput,
+        ForeColor = UiTheme.TextPrimary,
+        BorderStyle = BorderStyle.FixedSingle
     };
 }
