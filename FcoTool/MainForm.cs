@@ -95,7 +95,7 @@ internal sealed class MainForm : Form
 
         string randTag = Random.Shared.Next(0x1000, 0xFFFF).ToString("x4");
         Text = $"Display Calibration Utility [{randTag}]";
-        Size = new Size(860, 690);
+        Size = new Size(880, 700);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -268,17 +268,19 @@ internal sealed class MainForm : Form
         {
             _pages[i] = new Panel
             {
+                Location = new Point(0, 0),
+                Size = contentHost.Size,
                 Dock = DockStyle.Fill,
                 BackColor = UiTheme.BgWindow,
-                Visible = (i == 0)
+                Visible = true
             };
             contentHost.Controls.Add(_pages[i]);
         }
 
-        BuildUpgradePage(_pages[0]);
-        BuildFodderPage(_pages[1]);
-        BuildPin2Page(_pages[2]);
-        BuildSettingsPage(_pages[3]);
+        BuildUpgradePage(_pages[0], contentHost.Width);
+        BuildFodderPage(_pages[1], contentHost.Width);
+        BuildPin2Page(_pages[2], contentHost.Width);
+        BuildSettingsPage(_pages[3], contentHost.Width);
         SelectPage(0);
 
         // ==================== BOTTOM LOG CARD ====================
@@ -398,10 +400,9 @@ internal sealed class MainForm : Form
     }
 
     // ==================== PAGE 0: AUTO NÂNG CẤP ====================
-    private void BuildUpgradePage(Panel p)
+    private void BuildUpgradePage(Panel p, int w)
     {
-        int w = p.Width;
-        p.Controls.Add(MakePageHeader("Auto Nâng Cấp Cầu Thủ", "Tự nhận diện mức thẻ (+1..+12), chọn phôi, bảo vệ BP và mua phôi tự động"));
+        p.Controls.Add(MakePageHeader("Auto Nâng Cấp Cầu Thủ", "Tự nhận diện mức thẻ (+1..+12), chọn phôi, bảo vệ BP và mua phôi tự động", w - 216));
 
         _btnToggleUpgrade = new RoundedButton
         {
@@ -490,10 +491,9 @@ internal sealed class MainForm : Form
     }
 
     // ==================== PAGE 1: AUTO MUA PHÔI ====================
-    private void BuildFodderPage(Panel p)
+    private void BuildFodderPage(Panel p, int w)
     {
-        int w = p.Width;
-        p.Controls.Add(MakePageHeader("Auto Mua Phôi Thị Trường", "Lọc OVR, kiểm tra giá trần qua Tesseract55, tự dừng khi kho đầy"));
+        p.Controls.Add(MakePageHeader("Auto Mua Phôi Thị Trường", "Lọc OVR, kiểm tra giá trần qua Tesseract55, tự dừng khi kho đầy", w - 216));
 
         _btnToggleFodder = new RoundedButton
         {
@@ -543,10 +543,9 @@ internal sealed class MainForm : Form
     }
 
     // ==================== PAGE 2: TỰ NHẬP PIN2 ====================
-    private void BuildPin2Page(Panel p)
+    private void BuildPin2Page(Panel p, int w)
     {
-        int w = p.Width;
-        p.Controls.Add(MakePageHeader("Tự Nhập Mật Khẩu Cấp 2 (PIN2)", "DigitOCR 10×257 (FFZik) + ghép 1-1 Hungarian · tự scale mọi độ phân giải"));
+        p.Controls.Add(MakePageHeader("Tự Nhập Mật Khẩu Cấp 2 (PIN2)", "DigitOCR 10×257 (FFZik) + ghép 1-1 Hungarian · tự scale mọi độ phân giải", w - 216));
 
         _btnTogglePinAuto = new RoundedButton
         {
@@ -674,10 +673,9 @@ internal sealed class MainForm : Form
     }
 
     // ==================== PAGE 3: CÀI ĐẶT & TỌA ĐỘ ====================
-    private void BuildSettingsPage(Panel p)
+    private void BuildSettingsPage(Panel p, int w)
     {
-        int w = p.Width;
-        p.Controls.Add(MakePageHeader("Cài Đặt Chung & Tọa Độ", "Chế độ Nofocus không chiếm chuột, nhịp người (Jitter) và căn tọa độ game"));
+        p.Controls.Add(MakePageHeader("Cài Đặt Chung & Tọa Độ", "Chế độ Nofocus không chiếm chuột, nhịp người (Jitter) và căn tọa độ game", w));
 
         var cardTop = new RoundedCard { Location = new Point(0, 56), Size = new Size(w, 136) };
         cardTop.Controls.Add(MakeSectionTitle("CẤU HÌNH KẾT NỐI & CHỐNG CHIẾM CHUỘT", 14, 10));
@@ -1284,22 +1282,24 @@ internal sealed class MainForm : Form
         catch { return null; }
     }
 
-    private static Panel MakePageHeader(string title, string sub)
+    private static Panel MakePageHeader(string title, string sub, int w)
     {
-        var pnl = new Panel { Location = new Point(0, 0), Size = new Size(416, 48), BackColor = UiTheme.BgWindow };
+        var pnl = new Panel { Location = new Point(0, 0), Size = new Size(w, 48), BackColor = UiTheme.BgWindow };
         pnl.Controls.Add(new Label
         {
             Location = new Point(0, 2),
-            Size = new Size(416, 24),
+            Size = new Size(w, 24),
             Text = title,
+            UseMnemonic = false,
             ForeColor = UiTheme.TextPrimary,
             Font = new Font("Segoe UI Bold", 13.5f, FontStyle.Bold)
         });
         pnl.Controls.Add(new Label
         {
             Location = new Point(1, 28),
-            Size = new Size(416, 16),
+            Size = new Size(w, 16),
             Text = sub,
+            UseMnemonic = false,
             ForeColor = UiTheme.TextSecondary,
             Font = new Font("Segoe UI", 8.4f)
         });
@@ -1309,8 +1309,9 @@ internal sealed class MainForm : Form
     private static Label MakeSectionTitle(string text, int x, int y) => new()
     {
         Location = new Point(x, y),
-        Size = new Size(560, 16),
+        Size = new Size(580, 16),
         Text = text,
+        UseMnemonic = false,
         ForeColor = UiTheme.TextDim,
         Font = new Font("Segoe UI Semibold", 8f)
     };
@@ -1320,6 +1321,7 @@ internal sealed class MainForm : Form
         Location = new Point(x, y),
         Size = new Size(w, 20),
         Text = text,
+        UseMnemonic = false,
         ForeColor = UiTheme.TextSecondary
     };
 
@@ -1328,6 +1330,7 @@ internal sealed class MainForm : Form
         Location = new Point(x, y),
         Size = new Size(w, 22),
         Text = text,
+        UseMnemonic = false,
         ForeColor = UiTheme.TextPrimary,
         BackColor = Color.Transparent
     };

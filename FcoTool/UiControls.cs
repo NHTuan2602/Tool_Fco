@@ -104,7 +104,9 @@ internal sealed class RoundedButton : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        e.Graphics.Clear(Parent?.BackColor ?? UiTheme.BgCard);
+        Color clearBg = Parent is RoundedCard rc ? rc.FillColor : (Parent?.BackColor ?? UiTheme.BgCard);
+        if (clearBg.A == 0) clearBg = UiTheme.BgCard;
+        e.Graphics.Clear(clearBg);
 
         var rect = new Rectangle(0, 0, Width - 1, Height - 1);
         using var path = UiTheme.CreateRoundedRect(rect, Radius);
@@ -122,7 +124,7 @@ internal sealed class RoundedButton : Button
 
         var textRect = new Rectangle(textOffsetX, 0, Width - textOffsetX, Height);
         TextRenderer.DrawText(e.Graphics, Text, Font, textRect, ForeColor,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 }
 
@@ -169,7 +171,7 @@ internal sealed class SidebarNavButton : Button
         Color textCol = IsActive ? UiTheme.TextPrimary : (_hovered ? UiTheme.TextPrimary : UiTheme.TextSecondary);
         var textRect = new Rectangle(18, 0, Width - 58, Height);
         TextRenderer.DrawText(e.Graphics, Text, Font, textRect, textCol,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
         if (!string.IsNullOrEmpty(HotkeyTag))
         {
