@@ -317,16 +317,17 @@ internal static class AutoEngines
                 log($"[NângCấp] Xác nhận Bảo vệ BP OK (check.bmp={tScore:F2}).");
             }
 
-            // Upgrade button ready RGB check
+            // Upgrade button ready RGB check (disabled 'Tiếp theo' button is flat gray ~RGB(67,71,71))
             using (Bitmap? readyFrame = GameWindow.CaptureFullClient(game.Value, c.CaptureMethod))
             {
                 if (readyFrame != null && c.PtUpgradeBtn.Length >= 2)
                 {
-                    var (ready, seen) = VisionEngine.CheckColor(readyFrame, c.PtUpgradeBtn[0], c.PtUpgradeBtn[1],
+                    var (readyByTarget, seen) = VisionEngine.CheckColor(readyFrame, c.PtUpgradeBtn[0], c.PtUpgradeBtn[1],
                         c.ColorUpgradeReady.Rgb, c.ColorUpgradeReady.Tol);
-                    if (!ready)
+                    bool isDisabledGray = Math.Abs(seen.R - 67) <= 18 && Math.Abs(seen.G - 71) <= 18 && Math.Abs(seen.B - 71) <= 18;
+                    if (!readyByTarget && isDisabledGray)
                     {
-                        log($"[NângCấp] Nút Nâng cấp chưa sẵn sàng (RGB=({seen.R},{seen.G},{seen.B})) -> thử lại...");
+                        log($"[NângCấp] Nút 'Tiếp theo' chưa sáng (RGB=({seen.R},{seen.G},{seen.B})) -> thử lại...");
                         if (!SleepCancel(ucfg.TickMs, ct, c.HumanJitter)) break;
                         continue;
                     }

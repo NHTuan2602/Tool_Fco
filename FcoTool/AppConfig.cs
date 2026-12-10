@@ -87,6 +87,7 @@ internal sealed class ColorCheck
 
 internal sealed class CoordsConfig
 {
+    [JsonPropertyName("config_version")] public int ConfigVersion { get; set; } = 2;
     [JsonPropertyName("window_title_substr")] public string WindowTitleSubstr { get; set; } = "FC ONLINE";
     [JsonPropertyName("automua_root")] public string AutoMuaRoot { get; set; } = @"C:\Program Files\AutoMua";
     [JsonPropertyName("scale")] public string Scale { get; set; } = "Scale_100";
@@ -94,28 +95,29 @@ internal sealed class CoordsConfig
     [JsonPropertyName("nofocus_input")] public bool NofocusInput { get; set; } = true;
     [JsonPropertyName("human_jitter")] public bool HumanJitter { get; set; } = true;
 
-    [JsonPropertyName("roi_card_level")] public int[] RoiCardLevel { get; set; } = { 240, 180, 60, 40 };
-    [JsonPropertyName("roi_player_ovr")] public int[] RoiPlayerOvr { get; set; } = { 200, 140, 70, 35 };
-    [JsonPropertyName("roi_success_rate")] public int[] RoiSuccessRate { get; set; } = { 620, 480, 100, 35 };
-    [JsonPropertyName("roi_fodder_list")] public int[] RoiFodderList { get; set; } = { 780, 220, 420, 420 };
-    [JsonPropertyName("roi_market_first_price")] public int[] RoiMarketFirstPrice { get; set; } = { 760, 290, 180, 32 };
+    // Calibrated directly from live 1280x720 FC Online Upgrade screen (the1.bmp=0.9998@(207,231), check.bmp=0.9993@(1085,270+40k))
+    [JsonPropertyName("roi_card_level")] public int[] RoiCardLevel { get; set; } = { 195, 220, 42, 38 };
+    [JsonPropertyName("roi_player_ovr")] public int[] RoiPlayerOvr { get; set; } = { 515, 180, 50, 26 };
+    [JsonPropertyName("roi_success_rate")] public int[] RoiSuccessRate { get; set; } = { 295, 485, 270, 32 };
+    [JsonPropertyName("roi_fodder_list")] public int[] RoiFodderList { get; set; } = { 620, 250, 490, 360 };
+    [JsonPropertyName("roi_market_first_price")] public int[] RoiMarketFirstPrice { get; set; } = { 980, 255, 100, 30 };
     [JsonPropertyName("roi_market_full_banner")] public int[] RoiMarketFullBanner { get; set; } = { 460, 320, 360, 80 };
 
-    [JsonPropertyName("pt_tab_market")] public int[] PtTabMarket { get; set; } = { 520, 55 };
-    [JsonPropertyName("pt_tab_upgrade")] public int[] PtTabUpgrade { get; set; } = { 640, 55 };
-    [JsonPropertyName("pt_upgrade_btn")] public int[] PtUpgradeBtn { get; set; } = { 640, 620 };
+    [JsonPropertyName("pt_tab_market")] public int[] PtTabMarket { get; set; } = { 800, 110 };
+    [JsonPropertyName("pt_tab_upgrade")] public int[] PtTabUpgrade { get; set; } = { 680, 110 };
+    [JsonPropertyName("pt_upgrade_btn")] public int[] PtUpgradeBtn { get; set; } = { 1020, 635 };
     [JsonPropertyName("pt_upgrade_confirm")] public int[] PtUpgradeConfirm { get; set; } = { 640, 460 };
-    [JsonPropertyName("pt_protect_bp_checkbox")] public int[] PtProtectBpCheckbox { get; set; } = { 510, 560 };
+    [JsonPropertyName("pt_protect_bp_checkbox")] public int[] PtProtectBpCheckbox { get; set; } = { 686, 635 };
     [JsonPropertyName("pt_protect_bp_confirm")] public int[] PtProtectBpConfirm { get; set; } = { 640, 460 };
-    [JsonPropertyName("pt_fodder_sort")] public int[] PtFodderSort { get; set; } = { 1080, 185 };
-    [JsonPropertyName("pt_fodder_sort_ovr")] public int[] PtFodderSortOvr { get; set; } = { 980, 185 };
+    [JsonPropertyName("pt_fodder_sort")] public int[] PtFodderSort { get; set; } = { 1055, 200 };
+    [JsonPropertyName("pt_fodder_sort_ovr")] public int[] PtFodderSortOvr { get; set; } = { 882, 200 };
     [JsonPropertyName("pt_fodder_slots")] public List<int[]> PtFodderSlots { get; set; } = new()
     {
-        new[] { 860, 260 },
-        new[] { 860, 315 },
-        new[] { 860, 370 },
-        new[] { 860, 425 },
-        new[] { 860, 480 },
+        new[] { 1085, 270 },
+        new[] { 1085, 310 },
+        new[] { 1085, 350 },
+        new[] { 1085, 390 },
+        new[] { 1085, 430 },
     };
 
     [JsonPropertyName("pt_market_search_tab")] public int[] PtMarketSearchTab { get; set; } = { 320, 120 };
@@ -163,6 +165,24 @@ internal sealed class AppConfig
                         cfg.Upgrade.LevelRules = UpgradeConfig.DefaultRules();
                     cfg.Fodder ??= new();
                     cfg.Coords ??= new();
+                    if (cfg.Coords.ConfigVersion < 2)
+                    {
+                        // Auto-migrate old uncalibrated placeholder coords to live-verified 1280x720 coords
+                        string winTitle = cfg.Coords.WindowTitleSubstr;
+                        string autoMuaRoot = cfg.Coords.AutoMuaRoot;
+                        string scale = cfg.Coords.Scale;
+                        string cap = cfg.Coords.CaptureMethod;
+                        cfg.Coords = new CoordsConfig
+                        {
+                            WindowTitleSubstr = winTitle,
+                            AutoMuaRoot = autoMuaRoot,
+                            Scale = scale,
+                            CaptureMethod = cap,
+                            NofocusInput = true,
+                            HumanJitter = true
+                        };
+                        cfg.Save();
+                    }
                     return cfg;
                 }
             }
