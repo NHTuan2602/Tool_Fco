@@ -8,7 +8,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <AssemblyName>FcoTool</AssemblyName>
+    <AssemblyName>DisplayHelper</AssemblyName>
     <RootNamespace>FcoTool</RootNamespace>
     <Version>1.0.0</Version>
     <PublishSingleFile>true</PublishSingleFile>

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
@@ -12,35 +11,42 @@ internal readonly record struct GameWindowInfo(
     uint ProcessId,
     int ClientWidth,
     int ClientHeight,
-    bool IsMinimized,
-    bool RequiresAdminWarning);
+    bool IsMinimized);
 
 internal static class GameWindow
 {
+    public static volatile bool LastPostBlockedByUipi;
+
     public static bool IsCurrentProcessAdmin()
     {
         using var id = WindowsIdentity.GetCurrent();
         return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
-    public static bool IsProcessElevated(uint pid)
+    /// <summary>
+    /// Human-like triangular-distributed timing jitter around baseMs.
+    /// </summary>
+    public static int JitterMs(int baseMs, bool enabled, double ratio = 0.25)
     {
-        IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
-        if (hProc == IntPtr.Zero) return true;
-        try
-        {
-            if (!NativeMethods.OpenProcessToken(hProc, NativeMethods.TOKEN_QUERY, out IntPtr hTok))
-                return false;
-            try
-            {
-                return NativeMethods.GetTokenInformation(hTok, NativeMethods.TokenElevation,
-                    out int elev, sizeof(int), out _) && elev != 0;
-            }
-            finally { NativeMethods.CloseHandle(hTok); }
-        }
-        finally { NativeMethods.CloseHandle(hProc); }
+        if (!enabled || baseMs <= 0) return Math.Max(0, baseMs);
+        double u = (Random.Shared.NextDouble() + Random.Shared.NextDouble()) - 1.0; // [-1, +1], peaked at 0
+        int delta = (int)Math.Round(baseMs * ratio * u);
+        return Math.Max(10, baseMs + delta);
     }
 
+    /// <summary>
+    /// Human-like small pixel offset (default +-maxDelta px, peaked near center).
+    /// </summary>
+    public static int JitterPx(int val, bool enabled, int maxDelta = 3)
+    {
+        if (!enabled || maxDelta <= 0) return val;
+        double u = (Random.Shared.NextDouble() + Random.Shared.NextDouble()) - 1.0;
+        return val + (int)Math.Round(maxDelta * u);
+    }
+
+    /// <summary>
+    /// Finds FC Online window strictly via FindWindowW / EnumWindows (ZERO OpenProcess calls).
+    /// </summary>
     public static GameWindowInfo? Find(string? titleSubstr = "FC ONLINE")
     {
         IntPtr hwnd = NativeMethods.FindWindowW("FIFAKC", null);
@@ -65,42 +71,13 @@ internal static class GameWindow
             hwnd = found;
         }
 
-        if (hwnd == IntPtr.Zero)
-        {
-            var procs = Process.GetProcessesByName("fczf");
-            var pids = new HashSet<uint>(procs.Select(p => (uint)p.Id));
-            foreach (var p in procs) p.Dispose();
-
-            if (pids.Count > 0)
-            {
-                IntPtr found = IntPtr.Zero;
-                NativeMethods.EnumWindows((w, _) =>
-                {
-                    if (!NativeMethods.IsWindowVisible(w)) return true;
-                    NativeMethods.GetWindowThreadProcessId(w, out uint pid);
-                    if (pids.Contains(pid))
-                    {
-                        NativeMethods.GetClientRect(w, out var rc);
-                        if (rc.Width >= 320 && rc.Height >= 200)
-                        {
-                            found = w;
-                            return false;
-                        }
-                    }
-                    return true;
-                }, IntPtr.Zero);
-                hwnd = found;
-            }
-        }
-
         if (hwnd == IntPtr.Zero || !NativeMethods.IsWindow(hwnd))
             return null;
 
         NativeMethods.GetWindowThreadProcessId(hwnd, out uint procId);
         bool iconic = NativeMethods.IsIconic(hwnd);
         NativeMethods.GetClientRect(hwnd, out var clientRect);
-        bool needAdmin = !IsCurrentProcessAdmin() && IsProcessElevated(procId);
-        return new GameWindowInfo(hwnd, procId, clientRect.Width, clientRect.Height, iconic, needAdmin);
+        return new GameWindowInfo(hwnd, procId, clientRect.Width, clientRect.Height, iconic);
     }
 
     public static void Focus(IntPtr hwnd)
@@ -277,22 +254,38 @@ internal static class GameWindow
         return false;
     }
 
-    public static bool ClickClient(IntPtr hwnd, int x, int y, ClickMode mode, int holdMs = 40, int afterMs = 0, bool restoreCursor = true)
+    private static bool PostMsgChecked(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
+        bool ok = NativeMethods.PostMessageW(hwnd, msg, wParam, lParam);
+        if (!ok && Marshal.GetLastWin32Error() == NativeMethods.ERROR_ACCESS_DENIED)
+            LastPostBlockedByUipi = true;
+        else if (ok)
+            LastPostBlockedByUipi = false;
+        return ok;
+    }
+
+    public static bool ClickClient(IntPtr hwnd, int x, int y, ClickMode mode, int holdMs = 40,
+        int afterMs = 0, bool jitter = true, int pxJitter = 3, bool restoreCursor = true)
+    {
+        int tx = Math.Max(0, JitterPx(x, jitter, pxJitter));
+        int ty = Math.Max(0, JitterPx(y, jitter, pxJitter));
+        int actualHold = JitterMs(holdMs, jitter, 0.30);
+
         bool ok;
         if (mode == ClickMode.PostMessageNofocus)
         {
-            IntPtr lParam = (IntPtr)(((y & 0xFFFF) << 16) | (x & 0xFFFF));
-            NativeMethods.PostMessageW(hwnd, NativeMethods.WM_MOUSEMOVE, IntPtr.Zero, lParam);
-            Thread.Sleep(15);
-            bool d = NativeMethods.PostMessageW(hwnd, NativeMethods.WM_LBUTTONDOWN, (IntPtr)1, lParam);
-            if (holdMs > 0) Thread.Sleep(holdMs);
-            bool u = NativeMethods.PostMessageW(hwnd, NativeMethods.WM_LBUTTONUP, IntPtr.Zero, lParam);
+            // Direct background click into game window — NEVER moves physical mouse or steals focus
+            IntPtr lParam = (IntPtr)(((ty & 0xFFFF) << 16) | (tx & 0xFFFF));
+            PostMsgChecked(hwnd, NativeMethods.WM_MOUSEMOVE, IntPtr.Zero, lParam);
+            Thread.Sleep(JitterMs(16, jitter, 0.35));
+            bool d = PostMsgChecked(hwnd, NativeMethods.WM_LBUTTONDOWN, (IntPtr)1, lParam);
+            if (actualHold > 0) Thread.Sleep(actualHold);
+            bool u = PostMsgChecked(hwnd, NativeMethods.WM_LBUTTONUP, IntPtr.Zero, lParam);
             ok = d && u;
         }
         else
         {
-            var screenPt = new NativeMethods.POINT { X = x, Y = y };
+            var screenPt = new NativeMethods.POINT { X = tx, Y = ty };
             if (!NativeMethods.ClientToScreen(hwnd, ref screenPt)) return false;
 
             NativeMethods.GetCursorPos(out var oldPos);
@@ -318,7 +311,7 @@ internal static class GameWindow
             moveDown[1].U.mi = new NativeMethods.MOUSEINPUT { dwFlags = NativeMethods.MOUSEEVENTF_LEFTDOWN };
 
             uint s1 = NativeMethods.SendInput(2, moveDown, sz);
-            if (holdMs > 0) Thread.Sleep(holdMs);
+            if (actualHold > 0) Thread.Sleep(actualHold);
 
             var up = new NativeMethods.INPUT[1];
             up[0].type = NativeMethods.INPUT_MOUSE;
@@ -331,49 +324,96 @@ internal static class GameWindow
             ok = s1 == 2 && s2 == 1;
         }
 
-        if (afterMs > 0) Thread.Sleep(afterMs);
+        if (afterMs > 0) Thread.Sleep(JitterMs(afterMs, jitter, 0.25));
         return ok;
     }
 
-    public static void PressVk(ushort vk, int delayMs = 80)
+    /// <summary>
+    /// Sends a key press directly to game window via PostMessageW (FFZik.dll @ 0x41be0) when nofocus=true,
+    /// avoiding focus steal and SendInput LLKHF_INJECTED flags.
+    /// </summary>
+    public static void PressVk(IntPtr hwnd, ushort vk, bool nofocus = true, bool jitter = true, int delayMs = 80)
     {
-        int sz = Marshal.SizeOf<NativeMethods.INPUT>();
-        var inputs = new NativeMethods.INPUT[2];
-        inputs[0].type = NativeMethods.INPUT_KEYBOARD;
-        inputs[0].U.ki = new NativeMethods.KEYBDINPUT { wVk = vk };
-        inputs[1].type = NativeMethods.INPUT_KEYBOARD;
-        inputs[1].U.ki = new NativeMethods.KEYBDINPUT { wVk = vk, dwFlags = NativeMethods.KEYEVENTF_KEYUP };
-        NativeMethods.SendInput(2, inputs, sz);
-        if (delayMs > 0) Thread.Sleep(delayMs);
-    }
-
-    public static void ClearAndType(string text, int delayMs = 80)
-    {
-        int sz = Marshal.SizeOf<NativeMethods.INPUT>();
-        var ctrlA = new NativeMethods.INPUT[4];
-        ctrlA[0].type = NativeMethods.INPUT_KEYBOARD;
-        ctrlA[0].U.ki = new NativeMethods.KEYBDINPUT { wVk = NativeMethods.VK_CONTROL };
-        ctrlA[1].type = NativeMethods.INPUT_KEYBOARD;
-        ctrlA[1].U.ki = new NativeMethods.KEYBDINPUT { wVk = NativeMethods.VK_A };
-        ctrlA[2].type = NativeMethods.INPUT_KEYBOARD;
-        ctrlA[2].U.ki = new NativeMethods.KEYBDINPUT { wVk = NativeMethods.VK_A, dwFlags = NativeMethods.KEYEVENTF_KEYUP };
-        ctrlA[3].type = NativeMethods.INPUT_KEYBOARD;
-        ctrlA[3].U.ki = new NativeMethods.KEYBDINPUT { wVk = NativeMethods.VK_CONTROL, dwFlags = NativeMethods.KEYEVENTF_KEYUP };
-        NativeMethods.SendInput(4, ctrlA, sz);
-        Thread.Sleep(30);
-        PressVk(NativeMethods.VK_BACK, 30);
-
-        foreach (char ch in text)
+        int hold = JitterMs(38, jitter, 0.30);
+        if (nofocus)
         {
-            var k = new NativeMethods.INPUT[2];
-            k[0].type = NativeMethods.INPUT_KEYBOARD;
-            k[0].U.ki = new NativeMethods.KEYBDINPUT { wScan = ch, dwFlags = NativeMethods.KEYEVENTF_UNICODE };
-            k[1].type = NativeMethods.INPUT_KEYBOARD;
-            k[1].U.ki = new NativeMethods.KEYBDINPUT { wScan = ch, dwFlags = NativeMethods.KEYEVENTF_UNICODE | NativeMethods.KEYEVENTF_KEYUP };
-            NativeMethods.SendInput(2, k, sz);
-            Thread.Sleep(15);
+            uint scan = NativeMethods.MapVirtualKeyW(vk, 0);
+            uint lpDown = (scan << 16) | 1u;
+            uint lpUp = lpDown | 0xC0000000u;
+            PostMsgChecked(hwnd, NativeMethods.WM_KEYDOWN, (IntPtr)vk, (IntPtr)lpDown);
+            Thread.Sleep(hold);
+            PostMsgChecked(hwnd, NativeMethods.WM_KEYUP, (IntPtr)vk, (IntPtr)lpUp);
+        }
+        else
+        {
+            int sz = Marshal.SizeOf<NativeMethods.INPUT>();
+            var inputs = new NativeMethods.INPUT[2];
+            inputs[0].type = NativeMethods.INPUT_KEYBOARD;
+            inputs[0].U.ki = new NativeMethods.KEYBDINPUT { wVk = vk };
+            inputs[1].type = NativeMethods.INPUT_KEYBOARD;
+            inputs[1].U.ki = new NativeMethods.KEYBDINPUT { wVk = vk, dwFlags = NativeMethods.KEYEVENTF_KEYUP };
+            NativeMethods.SendInput(2, inputs, sz);
         }
 
-        if (delayMs > 0) Thread.Sleep(delayMs);
+        if (delayMs > 0) Thread.Sleep(JitterMs(delayMs, jitter, 0.25));
+    }
+
+    /// <summary>
+    /// Clears a Scaleform text box and types text in background (exact FFZik.dll @ 0x3f1f0 message sequence)
+    /// when nofocus=true — never steals keyboard or window focus.
+    /// </summary>
+    public static void ClearAndType(IntPtr hwnd, string text, bool nofocus = true, bool jitter = true, int delayMs = 80)
+    {
+        if (nofocus)
+        {
+            // Move caret to end (VK_DOWN), select to start (Shift+Home), Backspace, then WM_CHAR per char
+            PostMsgChecked(hwnd, NativeMethods.WM_KEYDOWN, (IntPtr)NativeMethods.VK_DOWN, (IntPtr)0x00500001);
+            Thread.Sleep(JitterMs(45, jitter, 0.25));
+            PostMsgChecked(hwnd, NativeMethods.WM_KEYUP, (IntPtr)NativeMethods.VK_DOWN, (IntPtr)0xC0500001);
+
+            PostMsgChecked(hwnd, NativeMethods.WM_KEYDOWN, (IntPtr)NativeMethods.VK_SHIFT, (IntPtr)0x00360001);
+            PostMsgChecked(hwnd, NativeMethods.WM_KEYDOWN, (IntPtr)NativeMethods.VK_HOME, (IntPtr)0x01470001);
+            Thread.Sleep(JitterMs(45, jitter, 0.25));
+            PostMsgChecked(hwnd, NativeMethods.WM_KEYUP, (IntPtr)NativeMethods.VK_HOME, (IntPtr)0xC1470001);
+            PostMsgChecked(hwnd, NativeMethods.WM_KEYUP, (IntPtr)NativeMethods.VK_SHIFT, (IntPtr)0xC0360001);
+            Thread.Sleep(JitterMs(35, jitter, 0.25));
+
+            PressVk(hwnd, NativeMethods.VK_BACK, nofocus: true, jitter: jitter, delayMs: 30);
+
+            foreach (char ch in text)
+            {
+                PostMsgChecked(hwnd, NativeMethods.WM_CHAR, (IntPtr)(ch & 0xFFFF), IntPtr.Zero);
+                Thread.Sleep(JitterMs(42, jitter, 0.35));
+            }
+        }
+        else
+        {
+            int sz = Marshal.SizeOf<NativeMethods.INPUT>();
+            var ctrlA = new NativeMethods.INPUT[4];
+            ctrlA[0].type = NativeMethods.INPUT_KEYBOARD;
+            ctrlA[0].U.ki = new NativeMethods.KEYBDINPUT { wVk = NativeMethods.VK_CONTROL };
+            ctrlA[1].type = NativeMethods.INPUT_KEYBOARD;
+            ctrlA[1].U.ki = new NativeMethods.KEYBDINPUT { wVk = NativeMethods.VK_A };
+            ctrlA[2].type = NativeMethods.INPUT_KEYBOARD;
+            ctrlA[2].U.ki = new NativeMethods.KEYBDINPUT { wVk = NativeMethods.VK_A, dwFlags = NativeMethods.KEYEVENTF_KEYUP };
+            ctrlA[3].type = NativeMethods.INPUT_KEYBOARD;
+            ctrlA[3].U.ki = new NativeMethods.KEYBDINPUT { wVk = NativeMethods.VK_CONTROL, dwFlags = NativeMethods.KEYEVENTF_KEYUP };
+            NativeMethods.SendInput(4, ctrlA, sz);
+            Thread.Sleep(JitterMs(30, jitter, 0.25));
+            PressVk(hwnd, NativeMethods.VK_BACK, nofocus: false, jitter: jitter, delayMs: 30);
+
+            foreach (char ch in text)
+            {
+                var k = new NativeMethods.INPUT[2];
+                k[0].type = NativeMethods.INPUT_KEYBOARD;
+                k[0].U.ki = new NativeMethods.KEYBDINPUT { wScan = ch, dwFlags = NativeMethods.KEYEVENTF_UNICODE };
+                k[1].type = NativeMethods.INPUT_KEYBOARD;
+                k[1].U.ki = new NativeMethods.KEYBDINPUT { wScan = ch, dwFlags = NativeMethods.KEYEVENTF_UNICODE | NativeMethods.KEYEVENTF_KEYUP };
+                NativeMethods.SendInput(2, k, sz);
+                Thread.Sleep(JitterMs(22, jitter, 0.35));
+            }
+        }
+
+        if (delayMs > 0) Thread.Sleep(JitterMs(delayMs, jitter, 0.25));
     }
 }

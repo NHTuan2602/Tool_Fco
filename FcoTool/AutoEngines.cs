@@ -4,21 +4,25 @@ using System.Drawing.Imaging;
 namespace FcoTool;
 
 /// <summary>
-/// Port of AutoUpgradeTool engine.py: FodderBuyerEngine (Mua Phôi) and UpgradeEngine (Nâng Cấp).
+/// Port of AutoUpgradeTool engine.py: FodderBuyerEngine (Mua Phôi) and UpgradeEngine (Nâng Cấp),
+/// hardened with Nofocus PostMessage input (does not hijack cursor or window focus),
+/// pixel/timing jitter, and natural micro-breaks.
 /// </summary>
 internal static class AutoEngines
 {
-    private static bool SleepCancel(int ms, CancellationToken ct)
+    private static bool SleepCancel(int ms, CancellationToken ct, bool jitter = true)
     {
-        if (ms <= 0) return !ct.IsCancellationRequested;
-        return !ct.WaitHandle.WaitOne(ms);
+        int actual = GameWindow.JitterMs(ms, jitter, 0.25);
+        if (actual <= 0) return !ct.IsCancellationRequested;
+        return !ct.WaitHandle.WaitOne(actual);
     }
 
-    private static bool ClickPt(IntPtr hwnd, int[] pt, int delayMs)
+    private static bool ClickPt(IntPtr hwnd, int[] pt, CoordsConfig c, int delayMs)
     {
         if (pt.Length < 2) return false;
-        return GameWindow.ClickClient(hwnd, pt[0], pt[1], ClickMode.SendInputMouse,
-            holdMs: 25, afterMs: delayMs, restoreCursor: false);
+        ClickMode mode = c.NofocusInput ? ClickMode.PostMessageNofocus : ClickMode.SendInputMouse;
+        return GameWindow.ClickClient(hwnd, pt[0], pt[1], mode,
+            holdMs: 36, afterMs: delayMs, jitter: c.HumanJitter, pxJitter: 3, restoreCursor: false);
     }
 
     public static int RunFodderBuyerSync(
@@ -47,39 +51,47 @@ internal static class AutoEngines
         }
 
         IntPtr hwnd = game.Value.Hwnd;
-        GameWindow.Focus(hwnd);
-        onStatus($"Mua phôi: 0/{targetQty}");
+        if (!c.NofocusInput)
+            GameWindow.Focus(hwnd);
+        onStatus($"Mua phôi: 0/{targetQty} ({(c.NofocusInput ? "Nofocus" : "Focus")})");
 
-        // Apply search filters
-        log($"[MuaPhôi] Thiết lập filter OVR {ovrMin}-{ovrMax}, max {fcfg.MaxPriceBp:N0} BP");
-        ClickPt(hwnd, c.PtMarketSearchTab, d);
-        if (!SleepCancel(d, ct)) return 0;
+        log($"[MuaPhôi] Thiết lập filter OVR {ovrMin}-{ovrMax}, max {fcfg.MaxPriceBp:N0} BP [{(c.NofocusInput ? "Nofocus" : "SendInput")}]");
+        if (!ClickPt(hwnd, c.PtMarketSearchTab, c, d))
+        {
+            log("[MuaPhôi] Click bị chặn (UIPI) — bấm nút Chạy Admin nếu game chạy Admin.");
+            return 0;
+        }
+        if (!SleepCancel(d, ct, c.HumanJitter)) return 0;
 
-        ClickPt(hwnd, c.PtMarketOvrMin, 80);
-        GameWindow.ClearAndType(ovrMin.ToString(), 80);
+        ClickPt(hwnd, c.PtMarketOvrMin, c, 90);
+        GameWindow.ClearAndType(hwnd, ovrMin.ToString(), c.NofocusInput, c.HumanJitter, 90);
 
-        ClickPt(hwnd, c.PtMarketOvrMax, 80);
-        GameWindow.ClearAndType(ovrMax.ToString(), 80);
+        ClickPt(hwnd, c.PtMarketOvrMax, c, 90);
+        GameWindow.ClearAndType(hwnd, ovrMax.ToString(), c.NofocusInput, c.HumanJitter, 90);
 
         if (fcfg.MaxPriceBp > 0)
         {
-            ClickPt(hwnd, c.PtMarketMaxPrice, 80);
-            GameWindow.ClearAndType(fcfg.MaxPriceBp.ToString(), 80);
+            ClickPt(hwnd, c.PtMarketMaxPrice, c, 90);
+            GameWindow.ClearAndType(hwnd, fcfg.MaxPriceBp.ToString(), c.NofocusInput, c.HumanJitter, 90);
         }
 
-        ClickPt(hwnd, c.PtMarketSearchBtn, d + 300);
-        if (!SleepCancel(300, ct)) return 0;
+        ClickPt(hwnd, c.PtMarketSearchBtn, c, d + 300);
+        if (!SleepCancel(320, ct, c.HumanJitter)) return 0;
+
+        int nextBreakAt = Random.Shared.Next(8, 15);
+        int loopCount = 0;
 
         while (!ct.IsCancellationRequested && bought < targetQty)
         {
             game = GameWindow.Find(c.WindowTitleSubstr);
             if (game == null) { log("[MuaPhôi] Mất cửa sổ game -> DỪNG."); break; }
+            hwnd = game.Value.Hwnd;
 
             using Bitmap? frame = GameWindow.CaptureFullClient(game.Value, c.CaptureMethod);
             if (frame == null)
             {
                 log("[MuaPhôi] Capture thất bại, thử lại...");
-                if (!SleepCancel(500, ct)) break;
+                if (!SleepCancel(500, ct, c.HumanJitter)) break;
                 continue;
             }
 
@@ -95,23 +107,35 @@ internal static class AutoEngines
             if (price.HasValue && fcfg.MaxPriceBp > 0 && price.Value > fcfg.MaxPriceBp)
             {
                 log($"[MuaPhôi] Giá dòng đầu {price.Value:N0} > giới hạn {fcfg.MaxPriceBp:N0} -> refresh lại");
-                ClickPt(hwnd, c.PtMarketSearchBtn, d + 250);
-                if (!SleepCancel(fcfg.TickMs, ct)) break;
+                ClickPt(hwnd, c.PtMarketSearchBtn, c, d + 250);
+                if (!SleepCancel(fcfg.TickMs, ct, c.HumanJitter)) break;
                 continue;
             }
 
-            ClickPt(hwnd, c.PtMarketFirstRow, d);
+            ClickPt(hwnd, c.PtMarketFirstRow, c, d);
             if (ct.IsCancellationRequested) break;
-            ClickPt(hwnd, c.PtMarketBuyBtn, d);
+            ClickPt(hwnd, c.PtMarketBuyBtn, c, d);
             if (ct.IsCancellationRequested) break;
-            ClickPt(hwnd, c.PtMarketBuyConfirm, d);
-            GameWindow.PressVk(NativeMethods.VK_RETURN, 100);
+            ClickPt(hwnd, c.PtMarketBuyConfirm, c, d);
+            GameWindow.PressVk(hwnd, NativeMethods.VK_RETURN, c.NofocusInput, c.HumanJitter, 110);
 
             bought++;
+            loopCount++;
             log($"[MuaPhôi] Đã đặt mua phôi #{bought}/{targetQty} (OCR giá='{rawPrice}')");
             onStatus($"Mua phôi: {bought}/{targetQty}");
 
-            if (!SleepCancel(fcfg.TickMs, ct)) break;
+            if (c.HumanJitter && loopCount >= nextBreakAt && bought < targetQty)
+            {
+                int pauseMs = Random.Shared.Next(1200, 3200);
+                log($"[MuaPhôi] Nghỉ nhịp người {pauseMs}ms...");
+                if (!SleepCancel(pauseMs, ct, jitter: false)) break;
+                loopCount = 0;
+                nextBreakAt = Random.Shared.Next(8, 15);
+            }
+            else if (!SleepCancel(fcfg.TickMs, ct, c.HumanJitter))
+            {
+                break;
+            }
         }
 
         log($"[MuaPhôi] Hoàn tất: {bought}/{targetQty} phôi.");
@@ -137,11 +161,16 @@ internal static class AutoEngines
         }
 
         IntPtr hwnd = game.Value.Hwnd;
-        GameWindow.Focus(hwnd);
+        if (!c.NofocusInput)
+            GameWindow.Focus(hwnd);
+
         int attempts = 0;
         int missStreak = 0;
-        onStatus($"Nâng cấp: +? (lần 0)");
-        log($"[NângCấp] Bắt đầu Auto Nâng Cấp → mục tiêu +{ucfg.TargetLevel}");
+        int nextBreakAt = Random.Shared.Next(7, 13);
+        int actionsSinceBreak = 0;
+
+        onStatus($"Nâng cấp: +? (lần 0, {(c.NofocusInput ? "Nofocus" : "Focus")})");
+        log($"[NângCấp] Bắt đầu Auto Nâng Cấp → mục tiêu +{ucfg.TargetLevel} [{(c.NofocusInput ? "Nofocus không chiếm chuột" : "SendInput")}]");
 
         while (!ct.IsCancellationRequested)
         {
@@ -153,7 +182,7 @@ internal static class AutoEngines
             if (frame == null)
             {
                 log("[NângCấp] Capture thất bại, chờ 500ms...");
-                if (!SleepCancel(500, ct)) break;
+                if (!SleepCancel(500, ct, c.HumanJitter)) break;
                 continue;
             }
 
@@ -167,7 +196,7 @@ internal static class AutoEngines
                     log("[NângCấp] Sai giao diện nâng cấp hoặc ROI/template chưa khớp -> DỪNG.");
                     break;
                 }
-                if (!SleepCancel(ucfg.TickMs, ct)) break;
+                if (!SleepCancel(ucfg.TickMs, ct, c.HumanJitter)) break;
                 continue;
             }
 
@@ -203,8 +232,8 @@ internal static class AutoEngines
                 if (ucfg.AutoBuyFodder)
                 {
                     log("[NângCấp] Hết phôi -> tự động chuyển sang Mua Phôi...");
-                    ClickPt(hwnd, c.PtTabMarket, 500);
-                    if (!SleepCancel(500, ct)) break;
+                    ClickPt(hwnd, c.PtTabMarket, c, 500);
+                    if (!SleepCancel(500, ct, c.HumanJitter)) break;
 
                     int bought = RunFodderBuyerSync(cfg, vis, ct, log, onStatus,
                         rule.OvrMin, rule.OvrMax, cfg.Fodder.Quantity);
@@ -215,8 +244,8 @@ internal static class AutoEngines
                     }
 
                     log("[NângCấp] Quay lại giao diện Nâng cấp...");
-                    ClickPt(hwnd, c.PtTabUpgrade, 500);
-                    if (!SleepCancel(500, ct)) break;
+                    ClickPt(hwnd, c.PtTabUpgrade, c, 500);
+                    if (!SleepCancel(500, ct, c.HumanJitter)) break;
                     continue;
                 }
                 else
@@ -231,7 +260,11 @@ internal static class AutoEngines
             for (int i = 0; i < count && i < c.PtFodderSlots.Count; i++)
             {
                 if (ct.IsCancellationRequested) break;
-                ClickPt(hwnd, c.PtFodderSlots[i], d);
+                if (!ClickPt(hwnd, c.PtFodderSlots[i], c, d))
+                {
+                    log("[NângCấp] Click bị chặn (UIPI) — bấm nút Chạy Admin nếu game chạy Admin.");
+                    return;
+                }
             }
             if (ct.IsCancellationRequested) break;
 
@@ -239,8 +272,8 @@ internal static class AutoEngines
             if (ucfg.ProtectBp && curLvl >= ucfg.ProtectBpFromLevel)
             {
                 log($"[NângCấp] Mức +{curLvl} >= +{ucfg.ProtectBpFromLevel}: bật Bảo vệ BP...");
-                ClickPt(hwnd, c.PtProtectBpCheckbox, d);
-                ClickPt(hwnd, c.PtProtectBpConfirm, d);
+                ClickPt(hwnd, c.PtProtectBpCheckbox, c, d);
+                ClickPt(hwnd, c.PtProtectBpConfirm, c, d);
 
                 using Bitmap? protFrame = GameWindow.CaptureFullClient(game.Value, c.CaptureMethod);
                 if (protFrame == null) { log("[NângCấp] Không chụp được để xác nhận Bảo vệ BP -> DỪNG."); break; }
@@ -269,31 +302,43 @@ internal static class AutoEngines
                     if (!ready)
                     {
                         log($"[NângCấp] Nút Nâng cấp chưa sẵn sàng (RGB=({seen.R},{seen.G},{seen.B})) -> thử lại...");
-                        if (!SleepCancel(ucfg.TickMs, ct)) break;
+                        if (!SleepCancel(ucfg.TickMs, ct, c.HumanJitter)) break;
                         continue;
                     }
                 }
             }
 
-            // Trigger upgrade
+            // Trigger upgrade directly inside game (Nofocus PostMessage)
             attempts++;
-            ClickPt(hwnd, c.PtUpgradeBtn, d);
-            ClickPt(hwnd, c.PtUpgradeConfirm, d);
+            actionsSinceBreak++;
+            ClickPt(hwnd, c.PtUpgradeBtn, c, d);
+            ClickPt(hwnd, c.PtUpgradeConfirm, c, d);
 
             if (ucfg.FastUpgradeSpace)
             {
-                if (!SleepCancel(220, ct)) break;
-                GameWindow.PressVk(NativeMethods.VK_SPACE, 100);
-                GameWindow.PressVk(NativeMethods.VK_SPACE, 100);
+                if (!SleepCancel(220, ct, c.HumanJitter)) break;
+                GameWindow.PressVk(hwnd, NativeMethods.VK_SPACE, c.NofocusInput, c.HumanJitter, 110);
+                GameWindow.PressVk(hwnd, NativeMethods.VK_SPACE, c.NofocusInput, c.HumanJitter, 110);
             }
 
-            if (!SleepCancel(ucfg.ResultWaitMs, ct)) break;
+            if (!SleepCancel(ucfg.ResultWaitMs, ct, c.HumanJitter)) break;
 
             // Dismiss result modal
-            ClickPt(hwnd, c.PtUpgradeConfirm, d);
-            GameWindow.PressVk(NativeMethods.VK_SPACE, 120);
+            ClickPt(hwnd, c.PtUpgradeConfirm, c, d);
+            GameWindow.PressVk(hwnd, NativeMethods.VK_SPACE, c.NofocusInput, c.HumanJitter, 120);
 
-            if (!SleepCancel(ucfg.TickMs, ct)) break;
+            if (c.HumanJitter && actionsSinceBreak >= nextBreakAt)
+            {
+                int pauseMs = Random.Shared.Next(1400, 3400);
+                log($"[NângCấp] Nghỉ nhịp người {pauseMs}ms...");
+                if (!SleepCancel(pauseMs, ct, jitter: false)) break;
+                actionsSinceBreak = 0;
+                nextBreakAt = Random.Shared.Next(7, 13);
+            }
+            else if (!SleepCancel(ucfg.TickMs, ct, c.HumanJitter))
+            {
+                break;
+            }
         }
     }
 }

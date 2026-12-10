@@ -90,6 +90,8 @@ internal sealed class CoordsConfig
     [JsonPropertyName("automua_root")] public string AutoMuaRoot { get; set; } = @"C:\Program Files\AutoMua";
     [JsonPropertyName("scale")] public string Scale { get; set; } = "Scale_100";
     [JsonPropertyName("capture_method")] public string CaptureMethod { get; set; } = "print_window";
+    [JsonPropertyName("nofocus_input")] public bool NofocusInput { get; set; } = true;
+    [JsonPropertyName("human_jitter")] public bool HumanJitter { get; set; } = true;
 
     [JsonPropertyName("roi_card_level")] public int[] RoiCardLevel { get; set; } = { 240, 180, 60, 40 };
     [JsonPropertyName("roi_player_ovr")] public int[] RoiPlayerOvr { get; set; } = { 200, 140, 70, 35 };

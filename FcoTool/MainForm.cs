@@ -90,6 +90,8 @@ internal sealed class MainForm : Form
     private TextBox _txtAutoMuaRoot = null!;
     private ComboBox _cmbScale = null!;
     private ComboBox _cmbCapMethod = null!;
+    private CheckBox _chkNofocusInput = null!;
+    private CheckBox _chkHumanJitter = null!;
     private TextBox _txtCoordsJson = null!;
 
     // Log
@@ -101,7 +103,8 @@ internal sealed class MainForm : Form
         _vis.Scale = _cfg.Coords.Scale;
         _vis.AutoMuaRoot = _cfg.Coords.AutoMuaRoot;
 
-        Text = "Tool FCO All-in-One — PIN2 · Nâng Cấp · Mua Phôi";
+        string randTag = Random.Shared.Next(0x1000, 0xFFFF).ToString("x4");
+        Text = $"Display Calibration Utility [{randTag}]";
         Size = new Size(760, 740);
         MinimumSize = new Size(740, 700);
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -470,7 +473,7 @@ internal sealed class MainForm : Form
     // ==================== TAB 4: COORDS & TEST ====================
     private void BuildCoordsTab(TabPage page)
     {
-        var cardTop = MakeCard(8, 8, 700, 88);
+        var cardTop = MakeCard(8, 8, 700, 114);
         cardTop.Controls.Add(MakeLabel("Cửa sổ game:", 12, 14, 86));
         _txtWinTitle = new TextBox
         {
@@ -509,19 +512,35 @@ internal sealed class MainForm : Form
         var btnTestPrice = MakeBtn("Test OCR Giá", 604, 44, 86, 26, Color.FromArgb(51, 65, 85), TextMain);
         btnTestPrice.Click += (_, _) => TestOcrPrice();
 
+        _chkNofocusInput = new CheckBox
+        {
+            Location = new Point(12, 82),
+            Size = new Size(340, 22),
+            Text = "Nofocus — Ấn trực tiếp trong game (không chiếm chuột)",
+            ForeColor = AccentGreen
+        };
+        _chkHumanJitter = new CheckBox
+        {
+            Location = new Point(370, 82),
+            Size = new Size(310, 22),
+            Text = "Giả lập nhịp người (Jitter ±3px / ±25% + nghỉ ngắn)",
+            ForeColor = TextMain
+        };
+
         cardTop.Controls.AddRange(new Control[]
         {
             _txtWinTitle, _cmbScale, _cmbCapMethod, _txtAutoMuaRoot,
-            btnPick, btnTestCap, btnTestLvl, btnTestPrice
+            btnPick, btnTestCap, btnTestLvl, btnTestPrice,
+            _chkNofocusInput, _chkHumanJitter
         });
         page.Controls.Add(cardTop);
 
-        var cardJson = MakeCard(8, 104, 700, 334);
+        var cardJson = MakeCard(8, 130, 700, 308);
         cardJson.Controls.Add(MakeMuted("TỌA ĐỘ & ROI (JSON — chỉnh sửa trực tiếp rồi bấm 'Lưu Config')", 12, 8, 520));
         _txtCoordsJson = new TextBox
         {
             Location = new Point(12, 28),
-            Size = new Size(676, 296),
+            Size = new Size(676, 270),
             Multiline = true,
             ScrollBars = ScrollBars.Both,
             WordWrap = false,
@@ -585,6 +604,8 @@ internal sealed class MainForm : Form
         _cmbScale.SelectedIndex = scIdx >= 0 ? scIdx : 0;
         int capIdx = _cmbCapMethod.Items.IndexOf(_cfg.Coords.CaptureMethod);
         _cmbCapMethod.SelectedIndex = capIdx >= 0 ? capIdx : 0;
+        _chkNofocusInput.Checked = _cfg.Coords.NofocusInput;
+        _chkHumanJitter.Checked = _cfg.Coords.HumanJitter;
         _txtCoordsJson.Text = JsonSerializer.Serialize(_cfg.Coords, new JsonSerializerOptions { WriteIndented = true });
     }
 
@@ -638,6 +659,8 @@ internal sealed class MainForm : Form
             _cfg.Coords.AutoMuaRoot = _txtAutoMuaRoot.Text.Trim();
             _cfg.Coords.Scale = _cmbScale.SelectedItem?.ToString() ?? "Scale_100";
             _cfg.Coords.CaptureMethod = _cmbCapMethod.SelectedItem?.ToString() ?? "print_window";
+            _cfg.Coords.NofocusInput = _chkNofocusInput.Checked;
+            _cfg.Coords.HumanJitter = _chkHumanJitter.Checked;
 
             if (_vis.AutoMuaRoot != _cfg.Coords.AutoMuaRoot || _vis.Scale != _cfg.Coords.Scale)
             {
@@ -996,14 +1019,15 @@ internal sealed class MainForm : Form
             return;
         }
 
+        bool isAdmin = GameWindow.IsCurrentProcessAdmin();
         if (game.Value.IsMinimized)
         {
             _lblGameStatus.Text = $"● FC Online đang thu nhỏ (PID {game.Value.ProcessId})";
             _lblGameStatus.ForeColor = AccentAmber;
         }
-        else if (game.Value.RequiresAdminWarning)
+        else if (GameWindow.LastPostBlockedByUipi && !isAdmin)
         {
-            _lblGameStatus.Text = $"▲ FC Online ({game.Value.ClientWidth}×{game.Value.ClientHeight}) — Cần quyền Admin!";
+            _lblGameStatus.Text = $"▲ FC Online ({game.Value.ClientWidth}×{game.Value.ClientHeight}) — Click bị chặn UIPI, cần Admin!";
             _lblGameStatus.ForeColor = AccentAmber;
         }
         else
@@ -1011,7 +1035,7 @@ internal sealed class MainForm : Form
             _lblGameStatus.Text = $"● Đã kết nối FC Online ({game.Value.ClientWidth}×{game.Value.ClientHeight}, PID {game.Value.ProcessId})";
             _lblGameStatus.ForeColor = AccentGreen;
         }
-        _btnElevate.Visible = game.Value.RequiresAdminWarning;
+        _btnElevate.Visible = !isAdmin;
     }
 
     private void RelaunchAsAdmin()

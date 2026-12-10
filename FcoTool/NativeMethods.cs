@@ -5,14 +5,18 @@ namespace FcoTool;
 
 internal static class NativeMethods
 {
+    public const uint WM_KEYDOWN = 0x0100;
+    public const uint WM_KEYUP = 0x0101;
+    public const uint WM_CHAR = 0x0102;
     public const uint WM_MOUSEMOVE = 0x0200;
     public const uint WM_LBUTTONDOWN = 0x0201;
     public const uint WM_LBUTTONUP = 0x0202;
     public const uint WM_HOTKEY = 0x0312;
 
+    public const int ERROR_ACCESS_DENIED = 5;
+
     public const int SRCCOPY = 0x00CC0020;
     public const int CAPTUREBLT = 0x40000000;
-    public const uint PW_CLIENTONLY = 0x00000001;
     public const uint PW_RENDERFULLCONTENT = 0x00000002;
 
     public const int SM_XVIRTUALSCREEN = 76;
@@ -34,9 +38,12 @@ internal static class NativeMethods
 
     public const ushort VK_BACK = 0x08;
     public const ushort VK_RETURN = 0x0D;
+    public const ushort VK_SHIFT = 0x10;
     public const ushort VK_CONTROL = 0x11;
     public const ushort VK_ESCAPE = 0x1B;
     public const ushort VK_SPACE = 0x20;
+    public const ushort VK_HOME = 0x24;
+    public const ushort VK_DOWN = 0x28;
     public const ushort VK_A = 0x41;
 
     public const uint VK_F6 = 0x75;
@@ -44,10 +51,6 @@ internal static class NativeMethods
     public const uint VK_F8 = 0x77;
     public const uint VK_F9 = 0x78;
     public const uint VK_F10 = 0x79;
-
-    public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
-    public const uint TOKEN_QUERY = 0x0008;
-    public const int TokenElevation = 20;
 
     public const uint CRYPTPROTECT_UI_FORBIDDEN = 0x01;
 
@@ -167,6 +170,9 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern int GetSystemMetrics(int nIndex);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern uint MapVirtualKeyW(uint uCode, uint uMapType);
+
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool PostMessageW(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
@@ -192,24 +198,11 @@ internal static class NativeMethods
     public static extern bool BitBlt(IntPtr hdcDest, int xDest, int yDest, int w, int h,
         IntPtr hdcSrc, int xSrc, int ySrc, int rop);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool CloseHandle(IntPtr hObject);
-
     [DllImport("kernel32.dll")]
     public static extern IntPtr LocalFree(IntPtr hMem);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern bool SetDllDirectoryW(string lpPathName);
-
-    [DllImport("advapi32.dll", SetLastError = true)]
-    public static extern bool OpenProcessToken(IntPtr ProcessHandle, uint DesiredAccess, out IntPtr TokenHandle);
-
-    [DllImport("advapi32.dll", SetLastError = true)]
-    public static extern bool GetTokenInformation(IntPtr TokenHandle, int TokenInformationClass,
-        out int TokenInformation, int TokenInformationLength, out int ReturnLength);
 
     [DllImport("crypt32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern bool CryptProtectData(ref DATA_BLOB pDataIn, string? szDataDescr,

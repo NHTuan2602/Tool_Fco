@@ -163,15 +163,16 @@ internal static class Pin2Engine
                 return (false, $"Không tìm thấy phím số ở bước {step + 1}.");
 
             Point clickPt = ResolveDigitClickPoint(game.Value, roiRect, ocr, slot, pcfg);
+            bool jitter = cfg.Coords.HumanJitter;
             bool clicked = GameWindow.ClickClient(game.Value.Hwnd, clickPt.X, clickPt.Y,
-                pcfg.ClickMode, pcfg.ClickHoldMs, 0, restoreCursor: true);
+                pcfg.ClickMode, pcfg.ClickHoldMs, 0, jitter: jitter, pxJitter: 2, restoreCursor: true);
             if (!clicked)
-                return (false, $"Click thất bại ở số thứ {step + 1} (thử chạy quyền Admin).");
+                return (false, $"Click thất bại ở số thứ {step + 1} (nếu game chạy Admin, bấm nút Chạy Admin).");
 
             log($"[PIN2 {step + 1}/{pin.Length}] Nhấn ô #{slot + 1} (hàng {slot / 5 + 1}, cột {slot % 5 + 1}) @ ({clickPt.X},{clickPt.Y}) [{capMethod}]");
 
             if (step + 1 < pin.Length)
-                Thread.Sleep(Math.Max(50, pcfg.DigitDelayMs));
+                Thread.Sleep(GameWindow.JitterMs(Math.Max(60, pcfg.DigitDelayMs), jitter, 0.30));
         }
 
         return (true, $"Đã nhập xong {pin.Length} số PIN2.");
