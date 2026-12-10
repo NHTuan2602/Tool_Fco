@@ -381,24 +381,39 @@ internal sealed class VisionEngine : IDisposable
     {
         string sc = scale ?? Scale;
         LoadScaleTemplates(sc);
-        using Bitmap patch = Crop(frame, roi);
-        RgbImage patchRgb = BitmapToRgb(patch);
+        if (!_levelTemplates.TryGetValue(sc, out var map) || map.Count == 0)
+            return (null, 0.0);
 
-        int? bestLvl = null;
-        double bestScore = -1.0;
-
-        if (_levelTemplates.TryGetValue(sc, out var map))
+        (int? bestLvl, double bestScore) ScanRoi(int[] r)
         {
+            using Bitmap patch = Crop(frame, r);
+            RgbImage patchRgb = BitmapToRgb(patch);
+            int? lvlBest = null;
+            double scBest = -1.0;
             foreach (var (lvl, tmpl) in map)
             {
                 var (score, _, _) = MatchTemplateNcc(patchRgb, tmpl);
-                if (score > bestScore)
-                {
-                    bestScore = score;
-                    bestLvl = lvl;
-                }
+                if (score > scBest) { scBest = score; lvlBest = lvl; }
             }
+            return (lvlBest, scBest);
         }
+
+        var (bestLvl, bestScore) = ScanRoi(roi);
+        if (bestScore >= threshold)
+            return (bestLvl, bestScore);
+
+        // Fallback: wider left-card zone scaled from 1280x720 so slight window/ROI drift never misses
+        double sx = frame.Width / 1280.0;
+        double sy = frame.Height / 720.0;
+        int[] wideRoi =
+        {
+            (int)Math.Round(175 * sx),
+            (int)Math.Round(195 * sy),
+            (int)Math.Round(110 * sx),
+            (int)Math.Round(95 * sy)
+        };
+        var (fbLvl, fbScore) = ScanRoi(wideRoi);
+        if (fbScore > bestScore) { bestLvl = fbLvl; bestScore = fbScore; }
 
         if (bestScore < threshold) return (null, bestScore);
         return (bestLvl, bestScore);

@@ -87,7 +87,7 @@ internal sealed class ColorCheck
 
 internal sealed class CoordsConfig
 {
-    [JsonPropertyName("config_version")] public int ConfigVersion { get; set; } = 2;
+    [JsonPropertyName("config_version")] public int ConfigVersion { get; set; } = 3;
     [JsonPropertyName("window_title_substr")] public string WindowTitleSubstr { get; set; } = "FC ONLINE";
     [JsonPropertyName("automua_root")] public string AutoMuaRoot { get; set; } = @"C:\Program Files\AutoMua";
     [JsonPropertyName("scale")] public string Scale { get; set; } = "Scale_100";
@@ -165,7 +165,9 @@ internal sealed class AppConfig
                         cfg.Upgrade.LevelRules = UpgradeConfig.DefaultRules();
                     cfg.Fodder ??= new();
                     cfg.Coords ??= new();
-                    if (cfg.Coords.ConfigVersion < 2)
+                    bool isOldPlaceholder = cfg.Coords.RoiCardLevel is { Length: >= 2 }
+                        && cfg.Coords.RoiCardLevel[0] == 240 && cfg.Coords.RoiCardLevel[1] == 180;
+                    if (cfg.Coords.ConfigVersion < 3 || isOldPlaceholder)
                     {
                         // Auto-migrate old uncalibrated placeholder coords to live-verified 1280x720 coords
                         string winTitle = cfg.Coords.WindowTitleSubstr;
@@ -174,6 +176,7 @@ internal sealed class AppConfig
                         string cap = cfg.Coords.CaptureMethod;
                         cfg.Coords = new CoordsConfig
                         {
+                            ConfigVersion = 3,
                             WindowTitleSubstr = winTitle,
                             AutoMuaRoot = autoMuaRoot,
                             Scale = scale,
