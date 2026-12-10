@@ -1,22 +1,30 @@
 # Tool_Fco
 
-Bộ công cụ external cho FC Online (`fczf.exe` / `FIFAKC`).
+App All-in-One external cho FC Online (`fczf.exe` / `FIFAKC`).
 
-## 1. `Pin2AutoApp` — Tự nhập mật khẩu cấp 2 (PIN2)
-- App Windows .NET 8 WinForms (100% external, không inject DLL).
-- Nhận diện bàn phím số 2×5 đảo ngẫu nhiên bằng DigitOCR (`16×16 + bias` → ma trận trọng số `10×257`) + ghép cặp 1-1 Hungarian cho 10 chữ số `0..9`.
-- Hỗ trợ chụp `PrintWindow` / `Window BitBlt` / `Desktop BitBlt`, click `PostMessage (Nofocus)` hoặc `SendInput`, lưu PIN mã hóa Windows DPAPI, phím tắt `F8` / `F9` / `F10`.
+## `FcoTool/` — App hợp nhất (.NET 8 WinForms, 1 file `.exe`)
+Gồm 4 tab trong 1 ứng dụng duy nhất:
+1. **Tự nhập PIN2 (`F6` bật/tắt tự động, `F7` nhập ngay)** — DigitOCR `10×257` từ `FFZik.dll` + ghép cặp 1-1 Hungarian cho bàn phím 2×5 đảo số, chụp `PrintWindow` / `BitBlt` / `Desktop`, click `PostMessage (Nofocus)` hoặc `SendInput`, lưu PIN mã hóa Windows DPAPI, xem trước OCR trực tiếp.
+2. **Auto Nâng Cấp (`F8`)** — nhận diện mức thẻ `+1..+12` (NCC template matching), bảo vệ BP fail-safe (`check.bmp` + RGB), tự chuyển sang mua phôi khi hết, cấu hình rule từng mức `+1 → +9`, tự lưu ảnh đạt mục tiêu.
+3. **Auto Mua Phôi (`F9`)** — lọc OVR/giá tối đa, đọc giá dòng 1 & kiểm tra kho đầy qua `tesseract55.dll`, tự đặt mua theo số lượng.
+4. **Tọa Độ & Test** — chọn cửa sổ, Scale (`Scale_100`/`125`/`150`), Pick tọa độ + RGB (3s), Test Chụp / Test Mức Thẻ / Test OCR Giá, chỉnh JSON trực tiếp.
 
-Build single-file `.exe`:
+- Dừng khẩn cấp tất cả: **`F10`**.
+- Tự phát hiện quyền Admin (UIPI) nếu game chạy Admin.
+
+### Build single-file `.exe`:
 ```powershell
-dotnet publish "Pin2AutoApp\FcoPin2Auto.csproj" -c Release -r win-x64 -o "Pin2AutoApp\publish"
+dotnet publish "FcoTool\FcoTool.csproj" -c Release -r win-x64 -o "FcoTool\publish"
+```
+Chạy self-test nội bộ (kiểm tra DigitOCR 10/10, NCC, Tesseract55):
+```powershell
+.\FcoTool\publish\FcoTool.exe --selftest
 ```
 
-## 2. `AutoUpgradeTool` — Auto Nâng Cấp & Mua Phôi (Python External)
-- Giao diện Tkinter (`app.py`), gồm `config.py`, `engine.py`, `vision.py`, `win32_io.py`, `config.json`.
-- Phím tắt `F8` (Auto Nâng Cấp), `F9` (Auto Mua Phôi), `F10` (Dừng).
+---
 
-Chạy:
+## `AutoUpgradeTool/` — Bản nguồn Python gốc (`app.py`)
+Giữ lại làm bản tham chiếu:
 ```powershell
 python AutoUpgradeTool\app.py
 ```

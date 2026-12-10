@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
-namespace FcoPin2Auto;
+namespace FcoTool;
 
 internal static class NativeMethods
 {
@@ -11,6 +12,7 @@ internal static class NativeMethods
 
     public const int SRCCOPY = 0x00CC0020;
     public const int CAPTUREBLT = 0x40000000;
+    public const uint PW_CLIENTONLY = 0x00000001;
     public const uint PW_RENDERFULLCONTENT = 0x00000002;
 
     public const int SM_XVIRTUALSCREEN = 76;
@@ -19,11 +21,29 @@ internal static class NativeMethods
     public const int SM_CYVIRTUALSCREEN = 79;
 
     public const uint INPUT_MOUSE = 0;
+    public const uint INPUT_KEYBOARD = 1;
+
     public const uint MOUSEEVENTF_MOVE = 0x0001;
     public const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
     public const uint MOUSEEVENTF_LEFTUP = 0x0004;
     public const uint MOUSEEVENTF_VIRTUALDESK = 0x4000;
     public const uint MOUSEEVENTF_ABSOLUTE = 0x8000;
+
+    public const uint KEYEVENTF_KEYUP = 0x0002;
+    public const uint KEYEVENTF_UNICODE = 0x0004;
+
+    public const ushort VK_BACK = 0x08;
+    public const ushort VK_RETURN = 0x0D;
+    public const ushort VK_CONTROL = 0x11;
+    public const ushort VK_ESCAPE = 0x1B;
+    public const ushort VK_SPACE = 0x20;
+    public const ushort VK_A = 0x41;
+
+    public const uint VK_F6 = 0x75;
+    public const uint VK_F7 = 0x76;
+    public const uint VK_F8 = 0x77;
+    public const uint VK_F9 = 0x78;
+    public const uint VK_F10 = 0x79;
 
     public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
     public const uint TOKEN_QUERY = 0x0008;
@@ -108,6 +128,9 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetWindowTextW(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
     [DllImport("user32.dll")]
     public static extern bool IsWindow(IntPtr hWnd);
 
@@ -116,6 +139,9 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     public static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
@@ -128,6 +154,9 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     public static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
+
+    [DllImport("user32.dll")]
+    public static extern bool ScreenToClient(IntPtr hWnd, ref POINT lpPoint);
 
     [DllImport("user32.dll")]
     public static extern bool GetCursorPos(out POINT lpPoint);
@@ -171,6 +200,9 @@ internal static class NativeMethods
 
     [DllImport("kernel32.dll")]
     public static extern IntPtr LocalFree(IntPtr hMem);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool SetDllDirectoryW(string lpPathName);
 
     [DllImport("advapi32.dll", SetLastError = true)]
     public static extern bool OpenProcessToken(IntPtr ProcessHandle, uint DesiredAccess, out IntPtr TokenHandle);

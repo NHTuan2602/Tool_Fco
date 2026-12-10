@@ -3,6 +3,8 @@
 **/obj/
 **/publish/
 pin2_config.json
+fco_tool_config.json
+test_capture.png
 
 # Python
 **/__pycache__/

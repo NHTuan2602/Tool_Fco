@@ -1,7 +1,7 @@
 using System.Drawing;
 using System.Drawing.Imaging;
 
-namespace FcoPin2Auto;
+namespace FcoTool;
 
 internal readonly record struct DigitBox(int X0, int Y0, int X1, int Y1)
 {
@@ -32,10 +32,6 @@ internal static class DigitOcr
     private static readonly int[] Dx8 = { -1, 0, 1, -1, 1, -1, 0, 1 };
     private static readonly int[] Dy8 = { -1, -1, -1, 0, 0, 1, 1, 1 };
 
-    /// <summary>
-    /// Converts 32bpp BGRA bitmap to grayscale using exact FFZik.dll formula (0x586c0):
-    /// gray = (299 * R + 587 * G + 114 * B) / 1000
-    /// </summary>
     public static byte[] BitmapToGray(Bitmap bmp)
     {
         int w = bmp.Width;
@@ -72,22 +68,15 @@ internal static class DigitOcr
         return gray;
     }
 
-    /// <summary>
-    /// Exact threshold estimator from FFZik.dll @ 0x58980:
-    /// Otsu baseline + smoothed 5-bin histogram bimodal valley between darkPeak and lightPeak.
-    /// </summary>
-    public static byte ComputeThreshold(byte[] gray)
+    public static byte ComputeOtsuOnly(byte[] gray)
     {
         int[] hist = new int[256];
-        for (int i = 0; i < gray.Length; i++)
-            hist[gray[i]]++;
-
+        for (int i = 0; i < gray.Length; i++) hist[gray[i]]++;
         int total = gray.Length;
         if (total == 0) return 127;
 
         double sumAll = 0.0;
-        for (int i = 0; i < 256; i++)
-            sumAll += i * (double)hist[i];
+        for (int i = 0; i < 256; i++) sumAll += i * (double)hist[i];
 
         double sumB = 0.0;
         int wB = 0;
@@ -100,7 +89,6 @@ internal static class DigitOcr
             if (wB == 0) continue;
             int wF = total - wB;
             if (wF == 0) break;
-
             sumB += t * (double)hist[t];
             double mB = sumB / wB;
             double mF = (sumAll - sumB) / wF;
@@ -112,8 +100,20 @@ internal static class DigitOcr
                 otsuT = t;
             }
         }
+        return (byte)otsuT;
+    }
 
-        // 5-bin moving average smoothing (radius [-2..+2], @ 0x58c76..0x58d3f)
+    public static byte ComputeThreshold(byte[] gray)
+    {
+        int[] hist = new int[256];
+        for (int i = 0; i < gray.Length; i++)
+            hist[gray[i]]++;
+
+        int total = gray.Length;
+        if (total == 0) return 127;
+
+        int otsuT = ComputeOtsuOnly(gray);
+
         double[] smooth = new double[256];
         for (int i = 0; i < 256; i++)
         {
@@ -131,7 +131,6 @@ internal static class DigitOcr
             smooth[i] = s / cnt;
         }
 
-        // Light peak in [128..255] (@ 0x58d5d)
         int lightPeak = -1;
         double lightVal = -1.0;
         for (int i = 128; i < 256; i++)
@@ -143,7 +142,6 @@ internal static class DigitOcr
             }
         }
 
-        // Dark peak in [max(20, lightPeak / 4) .. lightPeak - 15] (@ 0x58db5..0x58e9c)
         int darkStart = Math.Max(20, lightPeak / 4);
         int darkPeak = -1;
         double darkVal = -1.0;
@@ -159,7 +157,6 @@ internal static class DigitOcr
         if (lightPeak < 0 || darkPeak < 0 || darkVal < total * 0.0005)
             return (byte)otsuT;
 
-        // Valley minimum between darkPeak and lightPeak (@ 0x58eca..0x58f3b)
         int valleyT = darkPeak;
         double minVal = 1e18;
         for (int i = darkPeak; i <= lightPeak; i++)
@@ -174,10 +171,6 @@ internal static class DigitOcr
         return (byte)valleyT;
     }
 
-    /// <summary>
-    /// Exact connected-component digit segmenter from FFZik.dll @ 0x5b610:
-    /// 8-connected BFS on dark pixels (gray &lt; thresh), size &amp; median filtering, row grouping.
-    /// </summary>
     public static List<DigitBox> SegmentDigits(byte[] gray, int w, int h, byte thresh)
     {
         int n = w * h;
@@ -236,10 +229,8 @@ internal static class DigitOcr
             }
         }
 
-        if (rawBoxes.Count == 0)
-            return rawBoxes;
+        if (rawBoxes.Count == 0) return rawBoxes;
 
-        // Median height & width filtering (@ 0x5c259..0x5ca46)
         int[] hs = rawBoxes.Select(b => b.Height).OrderBy(v => v).ToArray();
         int[] ws = rawBoxes.Select(b => b.Width).OrderBy(v => v).ToArray();
         double medH = hs[hs.Length / 2];
@@ -259,11 +250,9 @@ internal static class DigitOcr
 
         List<DigitBox> boxes = filtered.Count > 0 ? filtered : rawBoxes;
 
-        // Row clustering (@ 0x5ca71..0x5d557): group by Y-center proximity <= avgH * 0.6
         double avgH = boxes.Average(b => (double)b.Height);
         double rowTol = avgH * 0.6;
 
-        // Sort initially by Y0 so rows build top-to-bottom
         var byY = boxes.OrderBy(b => b.CenterY).ToList();
         var rows = new List<List<DigitBox>>();
         var rowCenters = new List<double>();
@@ -295,16 +284,11 @@ internal static class DigitOcr
 
         var ordered = new List<DigitBox>(boxes.Count);
         foreach (var row in rows.OrderBy(r => r.Average(b => b.CenterY)))
-        {
             ordered.AddRange(row.OrderBy(b => b.X0));
-        }
 
         return ordered;
     }
 
-    /// <summary>
-    /// Exact 16x16 + bias feature extractor from FFZik.dll @ 0x58000.
-    /// </summary>
     public static double[] ExtractFeatures(byte[] gray, int w, int h, DigitBox box, byte thresh)
     {
         const int norm = DigitOcrModel.NormSize;
@@ -332,11 +316,9 @@ internal static class DigitOcr
                     for (int px = sx0; px < sx1 && px < w; px++)
                     {
                         total++;
-                        if (gray[rowOff + px] < thresh)
-                            dark++;
+                        if (gray[rowOff + px] < thresh) dark++;
                     }
                 }
-
                 feat[gy * norm + gx] = total > 0 ? (double)dark / total : 0.0;
             }
         }
@@ -359,10 +341,6 @@ internal static class DigitOcr
         return scores;
     }
 
-    /// <summary>
-    /// Recognizes the 2x5 FC Online PIN2 keypad from a captured ROI bitmap.
-    /// Uses exact FFZik.dll pipeline plus Hungarian 1-to-1 bijection validation for 0..9.
-    /// </summary>
     public static KeypadOcrResult RecognizeKeypad(Bitmap roiBitmap)
     {
         int w = roiBitmap.Width;
@@ -408,19 +386,12 @@ internal static class DigitOcr
         {
             return new KeypadOcrResult
             {
-                Width = w,
-                Height = h,
-                Threshold = thresh,
-                Boxes = boxes,
-                RawDigits = rawDigits,
-                AssignedDigits = rawDigits,
-                Margins = margins,
-                IsValidKeypad = false,
-                Reason = $"Tìm thấy {n}/10 chữ số"
+                Width = w, Height = h, Threshold = thresh, Boxes = boxes,
+                RawDigits = rawDigits, AssignedDigits = rawDigits, Margins = margins,
+                IsValidKeypad = false, Reason = $"Tìm thấy {n}/10 chữ số"
             };
         }
 
-        // Validate 2-row x 5-col grid geometry
         double row0Y = boxes.Take(5).Average(b => b.CenterY);
         double row1Y = boxes.Skip(5).Average(b => b.CenterY);
         double rowGap = row1Y - row0Y;
@@ -429,45 +400,28 @@ internal static class DigitOcr
         bool row1Aligned = boxes.Skip(5).All(b => Math.Abs(b.CenterY - row1Y) < h * 0.16);
         bool colsOrdered = true;
         for (int r = 0; r < 2; r++)
-        {
             for (int c = 0; c < 4; c++)
-            {
                 if (boxes[r * 5 + c + 1].CenterX - boxes[r * 5 + c].CenterX < w * 0.08)
                     colsOrdered = false;
-            }
-        }
 
         if (!rowsDistinct || !row0Aligned || !row1Aligned || !colsOrdered)
         {
             return new KeypadOcrResult
             {
-                Width = w,
-                Height = h,
-                Threshold = thresh,
-                Boxes = boxes,
-                RawDigits = rawDigits,
-                AssignedDigits = rawDigits,
-                Margins = margins,
-                IsValidKeypad = false,
-                Reason = "Bố cục không khớp lưới 2x5"
+                Width = w, Height = h, Threshold = thresh, Boxes = boxes,
+                RawDigits = rawDigits, AssignedDigits = rawDigits, Margins = margins,
+                IsValidKeypad = false, Reason = "Bố cục không khớp lưới 2x5"
             };
         }
 
         int uniqueRaw = rawDigits.Distinct().Count();
         int[] assigned = SolveMaxWeightAssignment10(scoreMatrix);
-
-        // Require at least 8 unique raw argmax predictions so non-keypad UI never false-triggers
         bool valid = uniqueRaw >= 8 && margins.Average() > 0.05;
 
         return new KeypadOcrResult
         {
-            Width = w,
-            Height = h,
-            Threshold = thresh,
-            Boxes = boxes,
-            RawDigits = rawDigits,
-            AssignedDigits = assigned,
-            Margins = margins,
+            Width = w, Height = h, Threshold = thresh, Boxes = boxes,
+            RawDigits = rawDigits, AssignedDigits = assigned, Margins = margins,
             IsValidKeypad = valid,
             Reason = valid
                 ? (uniqueRaw == 10 ? "OK (10/10 khớp tuyệt đối)" : $"OK (khớp 1-1, raw {uniqueRaw}/10)")
@@ -475,10 +429,6 @@ internal static class DigitOcr
         };
     }
 
-    /// <summary>
-    /// Exact Kuhn-Munkres (Hungarian) algorithm for 10x10 maximum-weight bipartite matching,
-    /// guaranteeing a bijection between the 10 keypad buttons and digits 0..9.
-    /// </summary>
     private static int[] SolveMaxWeightAssignment10(double[,] score)
     {
         const int N = 10;
@@ -487,7 +437,6 @@ internal static class DigitOcr
             for (int j = 0; j < N; j++)
                 if (score[i, j] > maxVal) maxVal = score[i, j];
 
-        // Convert maximization to minimization
         double[,] cost = new double[N + 1, N + 1];
         for (int i = 1; i <= N; i++)
             for (int j = 1; j <= N; j++)
@@ -517,31 +466,15 @@ internal static class DigitOcr
                 {
                     if (used[j]) continue;
                     double cur = cost[i0, j] - u[i0] - v[j];
-                    if (cur < minv[j])
-                    {
-                        minv[j] = cur;
-                        way[j] = j0;
-                    }
-                    if (minv[j] < delta)
-                    {
-                        delta = minv[j];
-                        j1 = j;
-                    }
+                    if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+                    if (minv[j] < delta) { delta = minv[j]; j1 = j; }
                 }
 
                 for (int j = 0; j <= N; j++)
                 {
-                    if (used[j])
-                    {
-                        u[p[j]] += delta;
-                        v[j] -= delta;
-                    }
-                    else
-                    {
-                        minv[j] -= delta;
-                    }
+                    if (used[j]) { u[p[j]] += delta; v[j] -= delta; }
+                    else { minv[j] -= delta; }
                 }
-
                 j0 = j1;
             } while (p[j0] != 0);
 
@@ -555,10 +488,8 @@ internal static class DigitOcr
 
         int[] result = new int[N];
         for (int j = 1; j <= N; j++)
-        {
             if (p[j] >= 1 && p[j] <= N)
                 result[p[j] - 1] = j - 1;
-        }
         return result;
     }
 }
